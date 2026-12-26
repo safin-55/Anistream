@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #070b09;
+  --lime: #d8ff36;
+  --muted: #96a29a;
+}
+
+html {
+  background: var(--ink);
+  color: white;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  font-family: Arial, sans-serif;
+}
