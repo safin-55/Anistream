@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { Search, UserRound } from 'lucide-react';
+
 import { Brand } from './brand';
+import { ThemeToggle } from '@/components/theme-toggle';
 import type { User } from '@/lib/types';
 
 export function Navigation({
@@ -9,13 +11,18 @@ export function Navigation({
   user?: User | null;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[#070b09]/90 backdrop-blur-xl">
+<header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--surface)]/90 backdrop-blur-xl">
       <div className="container-wide flex h-16 items-center gap-7">
         <Brand />
 
-        <nav className="hidden gap-5 text-sm text-[#c8d0c8] md:flex">
-          <Link href="/discover">Discover</Link>
-          <Link href="/my-list">My List</Link>
+<nav className="hidden gap-5 text-sm text-[var(--muted)] md:flex">
+          <Link href="/discover">
+            Discover
+          </Link>
+
+          <Link href="/my-list">
+            My List
+          </Link>
 
           {user?.isVerifiedUploader && (
             <Link href="/creator/uploads">
@@ -31,6 +38,8 @@ export function Navigation({
         </nav>
 
         <div className="ml-auto flex items-center gap-3">
+          <ThemeToggle />
+
           <Link
             href="/discover"
             aria-label="Search"
