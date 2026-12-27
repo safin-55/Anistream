@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import {
   page,
   serverApi
@@ -5,9 +7,7 @@ import {
 
 import type { Upload } from '@/lib/types';
 
-import {
-  EmptyState
-} from '@/components/ui';
+import { EmptyState } from '@/components/ui';
 
 export default async function AdminUploadsPage() {
   const uploads = await serverApi<any>(
@@ -16,15 +16,26 @@ export default async function AdminUploadsPage() {
 
   return (
     <div>
-      <p className="eyebrow">Administration</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">Administration</p>
 
-      <h1 className="mt-2 text-4xl font-black">
-        Video inventory
-      </h1>
+          <h1 className="mt-2 text-4xl font-black">
+            Video inventory
+          </h1>
 
-      <p className="muted mt-3">
-        These uploaded MP4 files can be linked to published episodes.
-      </p>
+          <p className="muted mt-3">
+            Manage uploaded MP4 videos for AniStream.
+          </p>
+        </div>
+
+        <Link
+          href="/admin/uploads/new"
+          className="lime-button"
+        >
+          Upload MP4
+        </Link>
+      </div>
 
       <div className="mt-8 space-y-3">
         {uploads.data.length ? (
@@ -41,18 +52,20 @@ export default async function AdminUploadsPage() {
                 </p>
               </div>
 
-              <a
-                className="text-[var(--lime)]"
-                href={`/clips/${upload.id}`}
-              >
-                Preview →
-              </a>
+              <div className="flex items-center gap-4">
+                <Link
+                  className="text-[var(--lime)]"
+                  href={`/clips/${upload.id}`}
+                >
+                  Preview →
+                </Link>
+              </div>
             </div>
           ))
         ) : (
           <EmptyState
             title="No uploads"
-            detail="Upload an authorized MP4 from Creator Studio."
+            detail="Upload an authorized MP4 video."
           />
         )}
       </div>

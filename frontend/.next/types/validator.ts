@@ -56,6 +56,60 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   type __Unused = __Check
 }
 
+// Validate ../../app/(admin)/admin/catalog/anime/[id]/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/catalog/anime/[id]">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/catalog/anime/[id]/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/catalog/anime/[id]/seasons/[seasonId]/episodes/new/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/catalog/anime/[id]/seasons/[seasonId]/episodes/new">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/catalog/anime/[id]/seasons/[seasonId]/episodes/new/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/catalog/anime/[id]/seasons/[seasonId]/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/catalog/anime/[id]/seasons/[seasonId]">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/catalog/anime/[id]/seasons/[seasonId]/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/catalog/anime/[id]/seasons/new/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/catalog/anime/[id]/seasons/new">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/catalog/anime/[id]/seasons/new/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/catalog/anime/new/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/catalog/anime/new">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/catalog/anime/new/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/catalog/anime/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/catalog/anime">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/catalog/anime/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 // Validate ../../app/(admin)/admin/page.tsx
 {
   type __IsExpected<Specific extends AppPageConfig<"/admin">> = Specific
@@ -69,6 +123,24 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
 {
   type __IsExpected<Specific extends AppPageConfig<"/admin/requests">> = Specific
   const handler = {} as typeof import("../../app/(admin)/admin/requests/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/uploads/[id]/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/uploads/[id]">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/uploads/[id]/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../app/(admin)/admin/uploads/new/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/admin/uploads/new">> = Specific
+  const handler = {} as typeof import("../../app/(admin)/admin/uploads/new/page.js")
   type __Check = __IsExpected<typeof handler>
   // @ts-ignore
   type __Unused = __Check

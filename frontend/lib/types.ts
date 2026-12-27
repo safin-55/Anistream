@@ -29,6 +29,7 @@ export type Anime = {
   title: string;
   synopsis: string;
   releaseYear: number;
+  releaseDate?: string | null;
   status: 'announced' | 'airing' | 'completed';
   ageRating?: string | null;
   posterUrl?: string | null;

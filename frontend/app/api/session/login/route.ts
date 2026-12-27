@@ -25,7 +25,12 @@ export async function POST(request: Request) {
     });
   }
 
-  const token = result.accessToken || result.token;
+const token =
+  result.accessToken ||
+  result.access_token ||
+  result.token ||
+  result.data?.accessToken ||
+  result.data?.access_token;
 
   const output = NextResponse.json({
     user: result.user

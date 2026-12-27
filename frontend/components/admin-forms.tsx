@@ -96,7 +96,7 @@ export function RequestReview({
 
 export function AnimeForm({
   anime,
-  genres
+  genres,
 }: {
   anime?: Anime;
   genres: Genre[];
@@ -108,35 +108,35 @@ export function AnimeForm({
     slug: anime?.slug || '',
     title: anime?.title || '',
     synopsis: anime?.synopsis || '',
-    releaseYear:
-      anime?.releaseYear || new Date().getFullYear(),
+    releaseYear: anime?.releaseYear || new Date().getFullYear(),
+    releaseDate: anime?.releaseDate?.slice(0, 10) || '',
     status: anime?.status || 'announced',
     posterUrl: anime?.posterUrl || '',
     isFeatured: anime?.isFeatured || false,
     isPublished: anime?.isPublished || false,
-    genreIds:
-      anime?.genres?.map((genre) => genre.id) || []
+    genreIds: anime?.genres?.map((genre) => genre.id) || [],
   });
 
-  async function submit(
-    event: React.FormEvent<HTMLFormElement>
-  ) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
 
     try {
+      const releaseYear = values.releaseDate
+        ? Number(values.releaseDate.slice(0, 4))
+        : Number(values.releaseYear);
+
       await clientApi(
-        anime
-          ? `/admin/anime/${anime.id}`
-          : '/admin/anime',
+        anime ? `/admin/anime/${anime.id}` : '/admin/anime',
         {
           method: anime ? 'PATCH' : 'POST',
           body: JSON.stringify({
             ...values,
-            releaseYear: Number(values.releaseYear),
-            posterUrl: values.posterUrl || null
-          })
-        }
+            releaseYear,
+            releaseDate: values.releaseDate || null,
+            posterUrl: values.posterUrl || null,
+          }),
+        },
       );
 
       router.push('/admin/catalog/anime');
@@ -145,147 +145,173 @@ export function AnimeForm({
       setError(
         error instanceof Error
           ? error.message
-          : 'Unable to save anime'
+          : 'Unable to save anime',
       );
     }
   }
 
   return (
     <form
-      className="surface mt-8 space-y-4 p-6"
+      className="surface space-y-6 p-6"
       onSubmit={submit}
     >
+      <div>
+        <p className="eyebrow">
+          {anime ? 'Edit title' : 'New title'}
+        </p>
+
+        <h2 className="mt-1 text-xl font-black">
+          {anime ? anime.title : 'Add anime to catalogue'}
+        </h2>
+
+        <p className="mt-1 text-sm muted">
+          Enter the anime information below.
+        </p>
+      </div>
+
       <label className="block text-sm">
         Slug
-
         <input
-          className="field mt-2"
+          className="field"
           value={values.slug}
           onChange={(event) =>
             setValues({
               ...values,
-              slug: event.target.value
+              slug: event.target.value,
             })
           }
+          placeholder="one-piece"
         />
       </label>
 
       <label className="block text-sm">
         Title
-
         <input
-          className="field mt-2"
+          className="field"
           value={values.title}
           onChange={(event) =>
             setValues({
               ...values,
-              title: event.target.value
+              title: event.target.value,
             })
           }
+          placeholder="Anime title"
         />
       </label>
 
       <label className="block text-sm">
         Synopsis
-
         <textarea
-          className="field mt-2 min-h-28"
+          className="field"
           value={values.synopsis}
           onChange={(event) =>
             setValues({
               ...values,
-              synopsis: event.target.value
+              synopsis: event.target.value,
             })
           }
+          placeholder="Write a short description..."
         />
       </label>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm">
-          Release year
+          Release date
+          <span className="mt-1 block text-xs muted">
+            Day, month and year
+          </span>
 
           <input
-            className="field mt-2"
-            type="number"
-            value={values.releaseYear}
+            className="field"
+            type="date"
+            value={values.releaseDate}
             onChange={(event) =>
               setValues({
                 ...values,
-                releaseYear: Number(event.target.value)
+                releaseDate: event.target.value,
               })
             }
           />
         </label>
 
         <label className="block text-sm">
-          Status
+          Release year
+          <span className="mt-1 block text-xs muted">
+            Used if no exact date is available
+          </span>
 
-          <select
-            className="field mt-2"
-            value={values.status}
+          <input
+            className="field"
+            type="number"
+            value={values.releaseYear}
             onChange={(event) =>
               setValues({
                 ...values,
-                status: event.target.value as Anime['status']
+                releaseYear: Number(event.target.value),
               })
             }
-          >
-            <option value="announced">
-              Announced
-            </option>
-            <option value="airing">Airing</option>
-            <option value="completed">
-              Completed
-            </option>
-          </select>
+          />
         </label>
       </div>
 
       <label className="block text-sm">
-        Poster URL
+        Status
+        <select
+          className="field"
+          value={values.status}
+          onChange={(event) =>
+            setValues({
+              ...values,
+              status: event.target.value as Anime['status'],
+            })
+          }
+        >
+          <option value="announced">Announced</option>
+          <option value="airing">Airing</option>
+          <option value="completed">Completed</option>
+        </select>
+      </label>
 
+      <label className="block text-sm">
+        Poster URL
         <input
-          className="field mt-2"
+          className="field"
           value={values.posterUrl}
           onChange={(event) =>
             setValues({
               ...values,
-              posterUrl: event.target.value
+              posterUrl: event.target.value,
             })
           }
-          placeholder="https://…"
+          placeholder="https://example.com/poster.jpg"
         />
       </label>
 
       <label className="block text-sm">
         Genres
-
         <select
           multiple
-          className="field mt-2 min-h-32"
+          className="field min-h-32"
           value={values.genreIds}
           onChange={(event) =>
             setValues({
               ...values,
               genreIds: Array.from(
                 event.target.selectedOptions,
-                (option) => option.value
-              )
+                (option) => option.value,
+              ),
             })
           }
         >
           {genres.map((genre) => (
-            <option
-              key={genre.id}
-              value={genre.id}
-            >
+            <option key={genre.id} value={genre.id}>
               {genre.name}
             </option>
           ))}
         </select>
       </label>
 
-      <div className="flex flex-wrap gap-5 text-sm">
+      <div className="flex flex-wrap gap-6 text-sm">
         <label>
           <input
             type="checkbox"
@@ -293,7 +319,7 @@ export function AnimeForm({
             onChange={(event) =>
               setValues({
                 ...values,
-                isFeatured: event.target.checked
+                isFeatured: event.target.checked,
               })
             }
           />{' '}
@@ -307,7 +333,7 @@ export function AnimeForm({
             onChange={(event) =>
               setValues({
                 ...values,
-                isPublished: event.target.checked
+                isPublished: event.target.checked,
               })
             }
           />{' '}
@@ -316,12 +342,12 @@ export function AnimeForm({
       </div>
 
       {error && (
-        <p className="text-sm text-red-300">
+        <p className="rounded-xl border border-red-400/30 bg-red-950/40 p-3 text-sm text-red-200">
           {error}
         </p>
       )}
 
-      <button className="lime-button">
+      <button className="lime-button w-full" type="submit">
         {anime ? 'Save anime' : 'Create anime'}
       </button>
     </form>

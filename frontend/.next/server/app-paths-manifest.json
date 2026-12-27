@@ -1,11 +1,9 @@
 {
-  "/api/session/login/route": "app/api/session/login/route.js",
-  "/api/session/logout/route": "app/api/session/logout/route.js",
-  "/_not-found/page": "app/_not-found/page.js",
+  "/(admin)/admin/page": "app/(admin)/admin/page.js",
   "/(auth)/login/page": "app/(auth)/login/page.js",
   "/(viewer)/dashboard/page": "app/(viewer)/dashboard/page.js",
-  "/(admin)/admin/page": "app/(admin)/admin/page.js",
+  "/(admin)/admin/audit/page": "app/(admin)/admin/audit/page.js",
   "/(admin)/admin/requests/page": "app/(admin)/admin/requests/page.js",
-  "/(admin)/admin/uploads/page": "app/(admin)/admin/uploads/page.js",
-  "/(viewer)/account/page": "app/(viewer)/account/page.js"
+  "/(admin)/admin/catalog/anime/page": "app/(admin)/admin/catalog/anime/page.js",
+  "/(admin)/admin/catalog/anime/new/page": "app/(admin)/admin/catalog/anime/new/page.js"
 }

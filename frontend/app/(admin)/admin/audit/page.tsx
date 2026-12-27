@@ -1,13 +1,9 @@
-import {
-  page,
-  serverApi
-} from '@/lib/server-api';
-
+import { serverApi, page } from '@/lib/server-api';
 import type { AuditLog } from '@/lib/types';
 
 export default async function AuditPage() {
   const logs = await serverApi<any>(
-    '/admin/audit-logs?limit=100'
+    '/admin/audit-logs?limit=50',
   ).then(page<AuditLog>);
 
   return (
@@ -32,28 +28,24 @@ export default async function AuditPage() {
           <tbody>
             {logs.data.map((log) => (
               <tr
-                className="border-b border-[var(--line)] last:border-0"
                 key={log.id}
+                className="border-b border-[var(--line)] last:border-0"
               >
                 <td className="p-4">
                   {log.action}
                 </td>
 
                 <td className="p-4">
-                  {log.targetType} ·{' '}
-                  {log.targetId.slice(0, 8)}
+                  {log.targetType || 'system'} ·{' '}
+                  {log.targetId?.slice(0, 8) || '—'}
                 </td>
 
                 <td className="p-4">
-                  {log.actorId
-                    ? log.actorId.slice(0, 8)
-                    : 'system'}
+                  {log.actorId?.slice(0, 8) || 'system'}
                 </td>
 
-                <td className="muted p-4">
-                  {new Date(
-                    log.createdAt
-                  ).toLocaleString()}
+                <td className="p-4 muted">
+                  {new Date(log.createdAt).toLocaleString()}
                 </td>
               </tr>
             ))}

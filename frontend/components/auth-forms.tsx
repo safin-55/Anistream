@@ -3,7 +3,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
+import { Eye, EyeOff } from 'lucide-react';
+
+import {
+  useForm,
+  type UseFormRegisterReturn
+} from 'react-hook-form';
+
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -16,8 +22,53 @@ import { clientApi } from '@/lib/api';
 
 function Message({ text }: { text?: string }) {
   return text ? (
-    <p className="mt-1 text-xs text-red-300">{text}</p>
+    <p className="mt-1 text-xs text-red-300">
+      {text}
+    </p>
   ) : null;
+}
+
+function PasswordField({
+  label,
+  registration,
+  error
+}: {
+  label: string;
+  registration: UseFormRegisterReturn;
+  error?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <label className="block text-sm">
+      {label}
+
+      <div className="relative mt-2">
+        <input
+          className="field w-full pr-12"
+          type={visible ? 'text' : 'password'}
+          {...registration}
+        />
+
+        <button
+          type="button"
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-white/60 hover:text-[var(--lime)]"
+          onClick={() => setVisible(!visible)}
+          aria-label={
+            visible ? 'Hide password' : 'Show password'
+          }
+        >
+          {visible ? (
+            <EyeOff size={18} />
+          ) : (
+            <Eye size={18} />
+          )}
+        </button>
+      </div>
+
+      <Message text={error} />
+    </label>
+  );
 }
 
 export function LoginForm() {
@@ -32,7 +83,9 @@ export function LoginForm() {
     }
   });
 
-  async function submit(values: z.infer<typeof loginSchema>) {
+  async function submit(
+    values: z.infer<typeof loginSchema>
+  ) {
     setServerError('');
 
     try {
@@ -51,10 +104,17 @@ export function LoginForm() {
           ? result.message.join(', ')
           : result.message;
 
-        throw new Error(message || 'Email or password is incorrect');
+        throw new Error(
+          message || 'Email or password is incorrect'
+        );
       }
 
-      router.push('/dashboard');
+      const next =
+        new URLSearchParams(window.location.search).get(
+          'next'
+        ) || '/dashboard';
+
+      router.push(next);
       router.refresh();
     } catch (error) {
       setServerError(
@@ -68,7 +128,7 @@ export function LoginForm() {
   return (
     <form
       onSubmit={form.handleSubmit(submit)}
-      className="surface space-y-5 p-6"
+      className="surface space-y-7 p-6"
     >
       <div>
         <p className="eyebrow">Welcome back</p>
@@ -86,7 +146,7 @@ export function LoginForm() {
         Email
 
         <input
-          className="field mt-2"
+          className="field mt-2 w-full"
           type="email"
           placeholder="you@example.com"
           {...form.register('email')}
@@ -97,19 +157,11 @@ export function LoginForm() {
         />
       </label>
 
-      <label className="block text-sm">
-        Password
-
-        <input
-          className="field mt-2"
-          type="password"
-          {...form.register('password')}
-        />
-
-        <Message
-          text={form.formState.errors.password?.message}
-        />
-      </label>
+      <PasswordField
+        label="Password"
+        registration={form.register('password')}
+        error={form.formState.errors.password?.message}
+      />
 
       {serverError && (
         <p className="rounded-lg bg-red-950/40 p-3 text-sm text-red-200">
@@ -181,7 +233,7 @@ export function RegisterForm() {
   return (
     <form
       onSubmit={form.handleSubmit(submit)}
-      className="surface space-y-5 p-6"
+      className="surface space-y-7 p-6"
     >
       <div>
         <p className="eyebrow">Start watching</p>
@@ -195,7 +247,7 @@ export function RegisterForm() {
         Username
 
         <input
-          className="field mt-2"
+          className="field mt-2 w-full"
           {...form.register('username')}
         />
 
@@ -208,7 +260,7 @@ export function RegisterForm() {
         Email
 
         <input
-          className="field mt-2"
+          className="field mt-2 w-full"
           type="email"
           {...form.register('email')}
         />
@@ -218,33 +270,19 @@ export function RegisterForm() {
         />
       </label>
 
-      <label className="block text-sm">
-        Password
+      <PasswordField
+        label="Password"
+        registration={form.register('password')}
+        error={form.formState.errors.password?.message}
+      />
 
-        <input
-          className="field mt-2"
-          type="password"
-          {...form.register('password')}
-        />
-
-        <Message
-          text={form.formState.errors.password?.message}
-        />
-      </label>
-
-      <label className="block text-sm">
-        Confirm password
-
-        <input
-          className="field mt-2"
-          type="password"
-          {...form.register('confirmPassword')}
-        />
-
-        <Message
-          text={form.formState.errors.confirmPassword?.message}
-        />
-      </label>
+      <PasswordField
+        label="Confirm password"
+        registration={form.register('confirmPassword')}
+        error={
+          form.formState.errors.confirmPassword?.message
+        }
+      />
 
       {serverError && (
         <p className="rounded-lg bg-red-950/40 p-3 text-sm text-red-200">
