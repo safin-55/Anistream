@@ -28,6 +28,9 @@ export class Anime {
   @Column({ name: 'release_year', type: 'smallint' })
   releaseYear!: number;
 
+  @Column({ name: 'release_date', type: 'date', nullable: true })
+releaseDate!: Date | null;
+
   @Column({ type: 'varchar', length: 12 })
   status!: AnimeStatus;
 
