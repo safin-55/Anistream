@@ -152,6 +152,104 @@ test('a video can be dropped onto the upload form', async ({
   await expect(area).toBeVisible();
 });
 
+test('unsaved text is protected and brought back', async ({
+  browser
+}) => {
+  const creator = await sharedCreator();
+  const id = await addClip(creator, 'Draft clip', 'private');
+  const page = await openAs(browser, creator);
+  const title = page.getByLabel('Title');
+  const notice = page.getByText('We brought back your unsaved');
+
+  await page.goto('/creator/uploads/new');
+  await title.fill('Half written');
+  await page.getByLabel('Synopsis').fill('Still thinking.');
+
+  // Choosing Cancel in the warning keeps the page open.
+  page.removeAllListeners('dialog');
+  let message = '';
+
+  page.once('dialog', (dialog) => {
+    message = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.getByRole('link', { name: 'My List' }).click();
+  expect(message).toContain('Leave without saving?');
+  await expect(page).toHaveURL(/\/creator\/uploads\/new$/);
+  await expect(title).toHaveValue('Half written');
+
+  // Closing the tab asks too.
+  const closing = page.waitForEvent('dialog');
+
+  await page.close({ runBeforeUnload: true });
+  const dialog = await closing;
+
+  expect(dialog.type()).toBe('beforeunload');
+  await Promise.all([page.waitForEvent('close'), dialog.accept()]);
+
+  const reopened = await page.context().newPage();
+  const newTitle = reopened.getByLabel('Title');
+
+  reopened.on('dialog', (next) => next.accept());
+  await reopened.goto('/creator/uploads/new');
+  await expect(
+    reopened.getByText('We brought back your unsaved')
+  ).toBeVisible();
+  await expect(newTitle).toHaveValue('Half written');
+  await expect(reopened.getByLabel('Synopsis')).toHaveValue(
+    'Still thinking.'
+  );
+
+  await reopened.getByRole('button', { name: 'Discard' }).click();
+  await expect(newTitle).toHaveValue('');
+  await reopened.reload();
+  await expect(newTitle).toHaveValue('');
+
+  // The edit form keeps its own draft and drops it once saved.
+  await reopened.goto(`/creator/uploads/${id}/edit`);
+  await newTitle.fill('Draft clip renamed');
+  await reopened.reload();
+  await expect(newTitle).toHaveValue('Draft clip renamed');
+  await reopened.getByRole('button', { name: 'Save changes' }).click();
+  await expect(reopened).toHaveURL(/\/creator\/uploads$/);
+  expect(
+    await reopened.evaluate(() => Object.keys(localStorage))
+  ).toEqual([]);
+});
+
+test('a shared clip link has a preview, but only when public', async ({
+  browser
+}) => {
+  const creator = await sharedCreator();
+  const open = await addClip(creator, 'Preview clip', 'public');
+  const hidden = await addClip(creator, 'Hidden clip', 'private');
+  const guest = await openAs(browser);
+
+  // Chat apps read the page without running it, as this request does.
+  const html = await (
+    await guest.request.get(`/clips/${open}`, {
+      headers: { 'User-Agent': 'WhatsApp/2.23.20.0' }
+    })
+  ).text();
+  const tag = (name: string) =>
+    html.match(
+      new RegExp(`<meta property="${name}" content="([^"]*)"`)
+    )?.[1];
+
+  expect(tag('og:title')).toBe('Preview clip');
+  expect(tag('og:description')).toBe('A generated test pattern.');
+
+  const picture = new URL(tag('og:image')!);
+  const path = picture.pathname + picture.search;
+  const image = await guest.request.get(path);
+
+  expect(image.status()).toBe(200);
+  expect(image.headers()['content-type']).toBe('image/png');
+  expect(
+    (await guest.request.get(path.replace(open, hidden))).status()
+  ).toBe(404);
+});
+
 test('a slow upload shows progress and can be cancelled', async ({
   browser
 }) => {
