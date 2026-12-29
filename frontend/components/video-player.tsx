@@ -12,7 +12,7 @@ export function VideoPlayer({ playback, episodeId, duration, initialPosition, si
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const uploadMatch = playback.url.match(/\/uploads\/([^/?]+)\/stream(?:\?|$)/);
-  const source = playback.type === 'upload' && uploadMatch ? '/api/media/' + encodeURIComponent(uploadMatch[1]) : playback.url;
+  const source = playback.type === 'upload' && uploadMatch ? '/api/backend/uploads/' + encodeURIComponent(uploadMatch[1]) + '/stream': playback.url;
 
   async function save(force = false) {
     if (!signedIn || !video.current || saving.current) return;
