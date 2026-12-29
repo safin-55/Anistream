@@ -78,13 +78,16 @@ export function WatchlistButton({
 
 export function DeleteButton({
   path,
-  label = 'Delete'
+  label = 'Delete',
+  redirectTo
 }: {
   path: string;
   label?: string;
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   async function deleteItem() {
     if (!confirm('Delete this item?')) {
@@ -92,21 +95,40 @@ export function DeleteButton({
     }
 
     setBusy(true);
+    setError('');
 
-    await clientApi(path, {
-      method: 'DELETE'
-    });
+    try {
+      await clientApi(path, {
+        method: 'DELETE'
+      });
 
-    router.refresh();
+      if (redirectTo) {
+        router.push(redirectTo);
+      } else {
+        router.refresh();
+      }
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Unable to delete'
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <button
-      className="text-sm text-red-300"
-      disabled={busy}
-      onClick={deleteItem}
-    >
-      {busy ? 'Deleting…' : label}
-    </button>
+    <>
+      <button
+        className="text-sm text-red-300"
+        disabled={busy}
+        onClick={deleteItem}
+      >
+        {busy ? 'Deleting…' : label}
+      </button>
+
+      {error && (
+        <p className="text-xs text-red-300">{error}</p>
+      )}
+    </>
   );
 }

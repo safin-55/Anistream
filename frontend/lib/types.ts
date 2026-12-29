@@ -110,7 +110,7 @@ export type UploaderRequest = {
   userId: string;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
-  note?: string | null;
+  reviewNote?: string | null;
   createdAt: string;
   reviewedAt?: string | null;
 };

@@ -1,0 +1,148 @@
+'use client';
+
+import { useLayoutEffect, useRef, useState } from 'react';
+
+import type { Playback } from '@/lib/types';
+import { clientApi } from '@/lib/api';
+
+const LOAD_ERROR = 'The playback source could not be loaded.';
+
+export function VideoPlayer({
+  playback,
+  episodeId,
+  duration,
+  initialPosition,
+  signedIn
+}: {
+  playback: Playback;
+  episodeId: string;
+  duration: number;
+  initialPosition: number;
+  signedIn: boolean;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  const canSave = signedIn && Boolean(episodeId);
+
+  const source =
+    playback.type === 'upload' &&
+    playback.url.startsWith('/api/v1/uploads/')
+      ? `/api/media/${playback.url.split('/')[4]}`
+      : playback.url;
+
+  async function save(video = ref.current) {
+    if (!canSave || !video) {
+      return;
+    }
+
+    // The API rejects positions past the episode duration.
+    const position = video.ended
+      ? duration
+      : Math.min(duration, Math.floor(video.currentTime));
+
+    try {
+      await clientApi(`/me/progress/${episodeId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          lastPositionSeconds: position
+        }),
+        keepalive: true
+      });
+
+      setError('');
+      setSaved(true);
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Unable to save your position'
+      );
+    }
+  }
+
+  function resume(video: HTMLVideoElement) {
+    if (
+      initialPosition > 0 &&
+      initialPosition < Math.floor(video.duration)
+    ) {
+      video.currentTime = initialPosition;
+    }
+  }
+
+  useLayoutEffect(() => {
+    const video = ref.current;
+
+    if (!video) {
+      return;
+    }
+
+    // The browser can load or fail before React attaches its handlers.
+    if (video.error) {
+      setError(LOAD_ERROR);
+    } else if (video.readyState >= video.HAVE_METADATA) {
+      resume(video);
+    }
+
+    // Leaving mid-playback fires no pause event, so save here.
+    const leave = () => {
+      if (!video.paused) {
+        void save(video);
+      }
+    };
+
+    window.addEventListener('pagehide', leave);
+
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [source, episodeId]);
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-black">
+      <video
+        ref={ref}
+        className="aspect-video w-full"
+        controls
+        playsInline
+        preload="metadata"
+        src={source}
+        onLoadedMetadata={(event) =>
+          resume(event.currentTarget)
+        }
+        onPlay={() => setSaved(false)}
+        onPause={(event) => {
+          // Finishing fires pause and then ended; only save once.
+          if (!event.currentTarget.ended) {
+            void save();
+          }
+        }}
+        onEnded={() => void save()}
+        onError={() => setError(LOAD_ERROR)}
+      />
+
+      {error && (
+        <p className="p-3 text-sm text-red-300">{error}</p>
+      )}
+
+      <div className="muted flex flex-wrap items-center justify-between gap-3 bg-[#101612] p-3 text-xs">
+        <span>Authorized {playback.type} source</span>
+
+        {canSave && (
+          <button
+            className="text-[var(--lime)]"
+            onClick={() => void save()}
+          >
+            {saved ? 'Position saved' : 'Save position'}
+          </button>
+        )}
+
+        {duration > 0 && (
+          <span>{Math.round(duration / 60)} min</span>
+        )}
+      </div>
+    </div>
+  );
+}
