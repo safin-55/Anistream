@@ -45,22 +45,22 @@ export const creatorRequestSchema = z.object({
   reason: z
     .string()
     .trim()
-    .min(10)
-    .max(500)
+    .min(10, 'Use at least 10 characters')
+    .max(500, 'Use at most 500 characters')
 });
 
 export const uploadSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(1)
-    .max(160),
+    .min(1, 'Enter a title')
+    .max(160, 'Use at most 160 characters'),
 
   synopsis: z
     .string()
     .trim()
-    .min(1)
-    .max(5000),
+    .min(1, 'Enter a synopsis')
+    .max(5000, 'Use at most 5000 characters'),
 
   visibility: z.enum(['public', 'private']),
 
