@@ -140,3 +140,28 @@ export function DeleteButton({
     </button>
   );
 }
+
+export function CopyLinkButton({
+  path,
+  className = 'ghost-button'
+}: {
+  path: string;
+  className?: string;
+}) {
+  async function copy() {
+    const link = new URL(path, window.location.origin).href;
+
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Share link copied');
+    } catch {
+      toast(`Copy this link: ${link}`, 'error');
+    }
+  }
+
+  return (
+    <button className={className} onClick={copy}>
+      Copy share link
+    </button>
+  );
+}

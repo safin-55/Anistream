@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { serverApi } from '@/lib/server-api';
 import type { Upload } from '@/lib/types';
 import { VideoPlayer } from '@/components/video-player';
+import { CopyLinkButton } from '@/components/client-actions';
 
 export default async function ClipPage({
   params
@@ -47,9 +48,15 @@ export default async function ClipPage({
         />
       </div>
 
-      <p className="muted mt-4 text-sm">
-        Visibility: {upload.visibility}
-      </p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <p className="muted text-sm">
+          Visibility: {upload.visibility}
+        </p>
+
+        {upload.visibility === 'public' && (
+          <CopyLinkButton path={`/clips/${upload.id}`} />
+        )}
+      </div>
     </main>
   );
 }
