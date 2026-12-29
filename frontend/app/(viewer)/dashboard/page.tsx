@@ -6,6 +6,8 @@ import {
   serverApi
 } from '@/lib/server-api';
 
+import { formatTime } from '@/lib/format';
+
 import type {
   ProgressItem,
   WatchlistItem
@@ -63,7 +65,10 @@ export default async function DashboardPage() {
           className="surface surface-hover p-5"
         >
           <p className="text-3xl font-black text-[var(--lime)]">
-            {user?.isVerifiedUploader ? 'ON' : '—'}
+            {user?.isVerifiedUploader ||
+            user?.role === 'admin'
+              ? 'ON'
+              : '—'}
           </p>
 
           <p className="muted mt-1">Creator access</p>
@@ -90,8 +95,8 @@ export default async function DashboardPage() {
                     <strong>{item.episodeTitle}</strong>
 
                     <span className="muted ml-3 text-sm">
-                      {item.lastPositionSeconds}s /{' '}
-                      {item.durationSeconds}s
+                      {formatTime(item.lastPositionSeconds)} /{' '}
+                      {formatTime(item.durationSeconds)}
                     </span>
                   </span>
 

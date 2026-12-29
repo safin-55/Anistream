@@ -4,10 +4,12 @@ import { ArrowRight, LoaderCircle } from 'lucide-react';
 import type {
   Anime,
   CatalogueItem,
-  Episode
+  Episode,
+  Page
 } from '@/lib/types';
 
 import { publicPoster } from '@/lib/constants';
+import { pageHref } from '@/lib/paging';
 
 export function LoadingState({
   label = 'Loading'
@@ -47,6 +49,49 @@ export function EmptyState({
       <p className="text-lg font-bold">{title}</p>
       <p className="muted mt-2 text-sm">{detail}</p>
     </div>
+  );
+}
+
+export function Pagination({
+  meta,
+  path,
+  params = {}
+}: {
+  meta: Page<unknown>['meta'];
+  path: string;
+  params?: Record<string, string | undefined>;
+}) {
+  if (meta.totalPages <= 1) {
+    return null;
+  }
+
+  return (
+    <nav
+      aria-label="Pages"
+      className="mt-8 flex items-center justify-center gap-4 text-sm"
+    >
+      {meta.page > 1 && (
+        <Link
+          className="ghost-button"
+          href={pageHref(path, params, meta.page - 1)}
+        >
+          Previous
+        </Link>
+      )}
+
+      <span className="muted">
+        Page {meta.page} of {meta.totalPages}
+      </span>
+
+      {meta.page < meta.totalPages && (
+        <Link
+          className="ghost-button"
+          href={pageHref(path, params, meta.page + 1)}
+        >
+          Next
+        </Link>
+      )}
+    </nav>
   );
 }
 
