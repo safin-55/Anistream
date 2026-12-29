@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
 import {
@@ -106,6 +108,50 @@ test('the upload form checks, previews and uploads a file', async ({
   ).toBeVisible();
 });
 
+test('a video can be dropped onto the upload form', async ({
+  browser
+}) => {
+  const page = await openAs(browser, await sharedCreator());
+  const area = page.getByText('Drag a video here');
+
+  await page.goto('/creator/uploads/new');
+
+  const drag = (names: string[]) =>
+    page.evaluateHandle(
+      ({ names, data }) => {
+        const transfer = new DataTransfer();
+        const bytes = Uint8Array.from(atob(data), (character) =>
+          character.charCodeAt(0)
+        );
+
+        names.forEach((name) =>
+          transfer.items.add(
+            new File([bytes], name, { type: 'video/mp4' })
+          )
+        );
+
+        return transfer;
+      },
+      { names, data: readFileSync(CLIP).toString('base64') }
+    );
+
+  await area.dispatchEvent('drop', {
+    dataTransfer: await drag(['one.mp4', 'two.mp4'])
+  });
+  await expect(page.getByText('Drop one file at a time.')).toBeVisible();
+
+  const dataTransfer = await drag(['dropped.mp4']);
+
+  await area.dispatchEvent('dragover', { dataTransfer });
+  await page
+    .getByText('Drop the video to add it.')
+    .dispatchEvent('drop', { dataTransfer });
+  await expect(page.getByText('Drop one file at a time.')).toHaveCount(0);
+  await expect(page.getByText('dropped.mp4')).toBeVisible();
+  await videoReady(page);
+  await expect(area).toBeVisible();
+});
+
 test('a slow upload shows progress and can be cancelled', async ({
   browser
 }) => {
@@ -164,6 +210,17 @@ test('uploads can be searched, filtered and paged from the URL', async ({
 
   await page.goto('/creator/uploads');
   await expect(clips).toHaveCount(10);
+
+  // The first card shows a real frame from the clip.
+  const thumbnail = page.locator('video').first();
+
+  await expect(thumbnail).toHaveCSS('opacity', '1');
+  expect(
+    await thumbnail.evaluate(
+      (video: HTMLVideoElement) => video.videoWidth
+    )
+  ).toBe(320);
+
   await page.getByRole('link', { name: 'Next' }).click();
   await expect(page).toHaveURL(/\?page=2$/);
   await expect(clips).toHaveText(['Clip 01']);
