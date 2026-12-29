@@ -47,3 +47,33 @@ export function AnimeAdminPanel({ anime, genres }: { anime: Anime[]; genres: Gen
   );
 }
 
+export function SeasonAdminPanel({ anime, seasons }: { anime: Anime; seasons: Season[] }) {
+  const [selected, setSelected] = useState<Season | undefined>();
+  const [formVersion, setFormVersion] = useState(0);
+  function choose(item?: Season) { setSelected(item); setFormVersion(v => v + 1); }
+  return (
+    <div>
+      <CatalogueNav />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><p className="eyebrow">Catalogue control</p><h1 className="mt-2 text-4xl font-black">{anime.title}: seasons</h1>
+          <p className="muted mt-3">Add, edit and publish seasons, then manage their episodes.</p></div>
+        <button className="lime-button" onClick={() => choose()}>New season</button>
+      </div>
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        <div><p className="eyebrow">{selected ? 'Edit season' : 'Add season'}</p><SeasonForm key={(selected?.id || 'new') + ':' + formVersion} animeId={anime.id} season={selected} /></div>
+        <div className="space-y-3">
+          {seasons.length === 0 && <div className="surface muted p-6">No seasons yet. Create the first season.</div>}
+          {[...seasons].sort((a, b) => a.seasonNumber - b.seasonNumber).map(season => <article key={season.id} className="surface flex flex-wrap items-center justify-between gap-3 p-4">
+            <div><strong>#{season.seasonNumber} · {season.title}</strong><p className="muted mt-1 text-xs">{season.isPublished ? 'Published' : 'Draft'}</p></div>
+            <div className="flex flex-wrap gap-3">
+              <button className="text-sm text-[var(--lime)]" onClick={() => choose(season)}>Edit</button>
+              <Link className="text-sm text-[var(--lime)]" href={'/admin/catalog/episodes?seasonId=' + season.id}>Episodes</Link>
+              <DeleteButton path={'/admin/seasons/' + season.id} />
+            </div>
+          </article>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
