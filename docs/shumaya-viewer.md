@@ -47,8 +47,18 @@ My uploads keeps its search, visibility filter and page number in the URL.
 Call toast(text) or toast(text, 'error') from components/toast.tsx to show
 a message.
 
+My List and history offer Undo instead of asking first. Undo sends the item
+back with a PUT request, so a restored item moves to the top of its list.
+
+Thumbnails are a frame from the clip, loaded through /api/media only when
+the card is near the screen. No image is stored.
+
 Do not add loading.tsx under app/(viewer). In testing it often left the
-browser on the edit page after a save.
+browser on the edit page after a save. Use a Suspense boundary inside the
+page with a placeholder from components/skeletons.tsx instead.
+
+Keep PendingUpdates in the root layout while pages use these placeholders.
+Without it a removed title sometimes stays on screen after it is deleted.
 
 ## Browser tests
 
@@ -63,3 +73,7 @@ npm run test:e2e
 
 Stop npm run dev first, because the command builds the website and runs it
 on port 3002. The watch page test is skipped until /watch exists.
+
+The accessibility tests scan each viewer and creator page against WCAG 2.1 A
+and AA rules. The scanner cannot judge text over gradients, so check that
+contrast by eye when changing colours.
