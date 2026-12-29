@@ -1,6 +1,10 @@
 import { notFound } from 'next/navigation';
 
-import { page, serverApi } from '@/lib/server-api';
+import {
+  currentUser,
+  page,
+  serverApi
+} from '@/lib/server-api';
 import type { Genre, Upload } from '@/lib/types';
 import { UploadForm } from '@/components/creator-forms';
 import { DeleteButton } from '@/components/client-actions';
@@ -25,8 +29,10 @@ export default async function EditUploadPage({
     notFound();
   }
 
-  const genres = await serverApi<any>('/genres?limit=50')
-    .then(page<Genre>);
+  const [user, genres] = await Promise.all([
+    currentUser(),
+    serverApi<any>('/genres?limit=50').then(page<Genre>)
+  ]);
 
   return (
     <div className="max-w-3xl">
@@ -36,7 +42,11 @@ export default async function EditUploadPage({
         Edit upload
       </h1>
 
-      <UploadForm genres={genres.data} upload={upload} />
+      <UploadForm
+        userId={user?.id || ''}
+        genres={genres.data}
+        upload={upload}
+      />
 
       <div className="mt-5">
         <DeleteButton

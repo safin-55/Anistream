@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { clientApi } from '@/lib/api';
+import { removeAllDrafts } from '@/lib/drafts';
 import { toast } from '@/components/toast';
 
 export function LogoutButton() {
@@ -17,6 +18,7 @@ export function LogoutButton() {
       method: 'POST'
     });
 
+    removeAllDrafts();
     router.push('/');
     router.refresh();
   }

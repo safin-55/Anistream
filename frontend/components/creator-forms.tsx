@@ -16,8 +16,15 @@ import {
   uploadSchema
 } from '@/lib/validation';
 import { clientApi } from '@/lib/api';
+import {
+  draftKey,
+  readDraft,
+  removeDraft,
+  writeDraft
+} from '@/lib/drafts';
 import { formatBytes } from '@/lib/format';
 import { uploadClip } from '@/lib/upload';
+import { useLeaveWarning } from '@/lib/use-leave-warning';
 import { toast } from '@/components/toast';
 import type { Genre, Upload } from '@/lib/types';
 
@@ -120,9 +127,11 @@ export function CreatorRequestForm() {
 }
 
 export function UploadForm({
+  userId,
   genres,
   upload
 }: {
+  userId: string;
   genres: Genre[];
   upload?: Upload;
 }) {
@@ -135,6 +144,11 @@ export function UploadForm({
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   const uploading = useRef<AbortController | null>(null);
+  const [restored, setRestored] = useState(false);
+  const [finished, setFinished] = useState(false);
+
+  const key = draftKey(userId, upload?.id);
+  const version = upload?.updatedAt || '';
 
   // Leaving the page stops an upload that is still being sent.
   useEffect(() => () => uploading.current?.abort(), []);
@@ -164,6 +178,39 @@ export function UploadForm({
     }
   });
 
+  // Brings back text typed before the page was closed, then keeps
+  // a copy of every change until the form is saved.
+  useEffect(() => {
+    const draft = readDraft(key, version);
+
+    if (draft) {
+      form.setValue('title', draft.title, { shouldDirty: true });
+      form.setValue('synopsis', draft.synopsis, {
+        shouldDirty: true
+      });
+      setRestored(true);
+    }
+
+    const changes = form.watch((_, { type }) => {
+      if (type !== 'change') {
+        return;
+      }
+
+      const { title, synopsis } = form.getValues();
+
+      if (
+        title === (upload?.title || '') &&
+        synopsis === (upload?.synopsis || '')
+      ) {
+        removeDraft(key);
+      } else {
+        writeDraft(key, { title, synopsis, version });
+      }
+    });
+
+    return () => changes.unsubscribe();
+  }, [key, version]);
+
   // Without this, missing the drop area makes the browser open the
   // file and lose the form.
   useEffect(() => {
@@ -178,8 +225,22 @@ export function UploadForm({
     };
   }, []);
 
-  const { errors, isSubmitting } = form.formState;
+  const { errors, isDirty, isSubmitting } = form.formState;
   const isPublic = form.watch('visibility') === 'public';
+
+  useLeaveWarning(
+    !finished && (isDirty || Boolean(file) || isSubmitting),
+    progress !== null
+      ? 'Your clip is still uploading. Leave and stop the upload?'
+      : 'Leave without saving? Only your title and synopsis will be kept.'
+  );
+
+  function discardDraft() {
+    removeDraft(key);
+    form.resetField('title');
+    form.resetField('synopsis');
+    setRestored(false);
+  }
 
   function chooseFile(chosen?: File) {
     const problem = chosen ? fileProblem(chosen) : '';
@@ -269,6 +330,8 @@ export function UploadForm({
     try {
       await save(values);
 
+      removeDraft(key);
+      setFinished(true);
       toast(upload ? 'Changes saved' : 'Clip uploaded');
       router.push('/creator/uploads');
     } catch (e) {
@@ -292,6 +355,22 @@ export function UploadForm({
       className="surface mt-8 space-y-4 p-6"
       onSubmit={form.handleSubmit(submit)}
     >
+      {restored && (
+        <p
+          role="status"
+          className="flex flex-wrap items-center gap-3 text-sm"
+        >
+          We brought back your unsaved title and synopsis.
+          <button
+            type="button"
+            className="text-[var(--lime)]"
+            onClick={discardDraft}
+          >
+            Discard
+          </button>
+        </p>
+      )}
+
       <label className="block text-sm">
         Title
         <input
