@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
@@ -20,38 +21,26 @@ import {
   CopyLinkButton,
   DeleteButton
 } from '@/components/client-actions';
+import { ClipThumbnail } from '@/components/clip-thumbnail';
+import { UploadsSkeleton } from '@/components/skeletons';
 import { UploadsFilter } from '@/components/uploads-filter';
 
 const PATH = '/creator/uploads';
 
-export default async function UploadsPage({
-  searchParams
+async function Clips({
+  filters,
+  current,
+  canUpload
 }: {
-  searchParams: Promise<{
-    q?: SearchValue;
-    visibility?: SearchValue;
-    page?: SearchValue;
-  }>;
+  filters: { q: string; visibility: string };
+  current: number;
+  canUpload: boolean;
 }) {
-  const search = await searchParams;
-  const q = firstValue(search.q).trim().slice(0, 120);
-  const requested = firstValue(search.visibility);
-  const visibility = ['public', 'private'].includes(requested)
-    ? requested
-    : '';
-  const filters = { q, visibility };
-  const filtered = Boolean(q || visibility);
+  const filtered = Boolean(filters.q || filters.visibility);
 
-  const [user, uploads] = await Promise.all([
-    currentUser(),
-    serverApi<any>(
-      `/uploads/me?${qs({
-        ...filters,
-        limit: 10,
-        page: pageNumber(search.page)
-      })}`
-    ).then(page<Upload>)
-  ]);
+  const uploads = await serverApi<any>(
+    `/uploads/me?${qs({ ...filters, limit: 10, page: current })}`
+  ).then(page<Upload>);
 
   // Deleting the last clip on a page leaves that page empty.
   if (uploads.data.length === 0 && uploads.meta.total > 0) {
@@ -60,62 +49,39 @@ export default async function UploadsPage({
     );
   }
 
-  const canUpload =
-    user?.role === 'admin' || user?.isVerifiedUploader;
+  if (uploads.data.length === 0 && !filtered) {
+    return (
+      <div className="mt-8">
+        <EmptyState
+          title="Your studio is empty"
+          detail={
+            canUpload
+              ? 'Upload an original MP4 to get started.'
+              : 'Upload an original MP4 after creator access is approved.'
+          }
+        />
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow">Creator studio</p>
+    <>
+      <UploadsFilter {...filters} />
 
-          <h1 className="mt-2 text-4xl font-black">
-            My uploads
-          </h1>
-        </div>
-
-        <Link
-          className="lime-button"
-          href={
-            canUpload
-              ? '/creator/uploads/new'
-              : '/creator/access'
-          }
-        >
-          {canUpload ? 'Upload a clip' : 'Request access'}
-        </Link>
-      </div>
-
-      {(filtered || uploads.meta.total > 0) && (
-        <UploadsFilter
-          key={`${q}|${visibility}`}
-          {...filters}
-        />
-      )}
-
-      {uploads.data.length === 0 && filtered ? (
+      {uploads.data.length === 0 ? (
         <div className="mt-8">
           <EmptyState
             title="No matching clips"
             detail="Try a different title or clear the filters."
           />
         </div>
-      ) : uploads.data.length === 0 ? (
-        <div className="mt-8">
-          <EmptyState
-            title="Your studio is empty"
-            detail={
-              canUpload
-                ? 'Upload an original MP4 to get started.'
-                : 'Upload an original MP4 after creator access is approved.'
-            }
-          />
-        </div>
       ) : (
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           {uploads.data.map((upload) => (
             <div className="surface p-5" key={upload.id}>
-              <div className="flex items-start justify-between gap-3">
+              <ClipThumbnail id={upload.id} />
+
+              <div className="mt-4 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="break-words text-lg font-bold">
                     {upload.title}
@@ -142,6 +108,7 @@ export default async function UploadsPage({
                   href={`/creator/uploads/${upload.id}/edit`}
                 >
                   Edit
+                  <span className="sr-only"> {upload.title}</span>
                 </Link>
 
                 <Link
@@ -149,6 +116,7 @@ export default async function UploadsPage({
                   href={`/clips/${upload.id}`}
                 >
                   Open clip
+                  <span className="sr-only"> {upload.title}</span>
                 </Link>
 
                 {upload.visibility === 'public' && (
@@ -160,6 +128,7 @@ export default async function UploadsPage({
 
                 <DeleteButton
                   path={`/uploads/${upload.id}`}
+                  name={upload.title}
                   success="Clip deleted"
                 />
               </div>
@@ -173,6 +142,69 @@ export default async function UploadsPage({
         path={PATH}
         params={filters}
       />
+    </>
+  );
+}
+
+export default async function UploadsPage({
+  searchParams
+}: {
+  searchParams: Promise<{
+    q?: SearchValue;
+    visibility?: SearchValue;
+    page?: SearchValue;
+  }>;
+}) {
+  const [user, search] = await Promise.all([
+    currentUser(),
+    searchParams
+  ]);
+
+  const canUpload =
+    user?.role === 'admin' || Boolean(user?.isVerifiedUploader);
+
+  const requested = firstValue(search.visibility);
+  const current = pageNumber(search.page);
+  const filters = {
+    q: firstValue(search.q).trim().slice(0, 120),
+    visibility: ['public', 'private'].includes(requested)
+      ? requested
+      : ''
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">Creator studio</p>
+
+          <h1 className="mt-2 text-4xl font-black">
+            My uploads
+          </h1>
+        </div>
+
+        <Link
+          className="lime-button"
+          href={
+            canUpload
+              ? '/creator/uploads/new'
+              : '/creator/access'
+          }
+        >
+          {canUpload ? 'Upload a clip' : 'Request access'}
+        </Link>
+      </div>
+
+      <Suspense
+        key={pageHref(PATH, filters, current)}
+        fallback={<UploadsSkeleton />}
+      >
+        <Clips
+          filters={filters}
+          current={current}
+          canUpload={canUpload}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 
+import { PendingUpdates } from '@/components/pending-updates';
 import { Toaster } from '@/components/toast';
 
 export const metadata: Metadata = {
@@ -18,6 +19,7 @@ export default function RootLayout({
       <body>
         {children}
         <Toaster />
+        <PendingUpdates />
       </body>
     </html>
   );

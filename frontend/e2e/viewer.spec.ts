@@ -16,6 +16,22 @@ const time = (page: Page) =>
 const paused = (page: Page) =>
   page.evaluate(() => document.querySelector('video')!.paused);
 
+async function tabTo(page: Page, label: string) {
+  for (let step = 0; step < 40; step += 1) {
+    await page.keyboard.press('Tab');
+
+    const text = await page.evaluate(
+      () => document.activeElement?.textContent ?? ''
+    );
+
+    if (text.startsWith(label)) {
+      return;
+    }
+  }
+
+  throw new Error(`Could not reach "${label}" with the Tab key`);
+}
+
 async function playFrom(page: Page, seconds: number) {
   await page.evaluate(async (position) => {
     const video = document.querySelector('video')!;
@@ -35,7 +51,7 @@ test('guests are sent to sign in', async ({ browser }) => {
   }
 });
 
-test('My List and history can be cleared', async ({ browser }) => {
+test('My List and history can be cleared and restored', async ({ browser }) => {
   const creator = await sharedCreator();
   const viewer = await createViewer();
   const clip = await addClip(creator, 'Library clip', 'public');
@@ -55,16 +71,25 @@ test('My List and history can be cleared', async ({ browser }) => {
     await expect(page.getByText('0:07 / 0:20')).toBeVisible();
 
     await page.goto('/my-list');
-    await expect(page.getByText(episode.title)).toBeVisible();
+    await expect(page.getByText(episode.title).first()).toBeVisible();
     await page.getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByText('Removed from My List')).toBeVisible();
     await expect(page.getByText('No saved titles yet')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Restored')).toBeVisible();
+    await expect(page.getByText(episode.title).first()).toBeVisible();
 
     await page.goto('/history');
     await expect(page.getByText('0:07 of 0:20')).toBeVisible();
-    await page.getByRole('button', { name: 'Clear' }).click();
+
+    // Everything here is done with the keyboard only.
+    await tabTo(page, 'Clear');
+    await page.keyboard.press('Enter');
     await expect(page.getByText('Viewing position cleared')).toBeVisible();
     await expect(page.getByText('No viewing history')).toBeVisible();
+    await tabTo(page, 'Undo');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('0:07 of 0:20')).toBeVisible();
   } finally {
     await episode.remove();
   }

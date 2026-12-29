@@ -1,6 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent
+} from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -33,11 +38,25 @@ function fileProblem(file: File) {
   return file.size === 0 ? 'This file is empty.' : '';
 }
 
-function FieldError({ message }: { message?: string }) {
+function FieldError({
+  id,
+  message
+}: {
+  id: string;
+  message?: string;
+}) {
   return message ? (
-    <p className="text-xs text-red-300">{message}</p>
+    <p id={id} role="alert" className="text-xs text-red-300">
+      {message}
+    </p>
   ) : null;
 }
+
+// Links a field to its error so screen readers announce both.
+const describe = (id: string, message?: string) => ({
+  'aria-invalid': Boolean(message),
+  'aria-describedby': message ? id : undefined
+});
 
 export function CreatorRequestForm() {
   const router = useRouter();
@@ -77,14 +96,20 @@ export function CreatorRequestForm() {
         <textarea
           className="field mt-2 min-h-36"
           {...form.register('reason')}
+          {...describe('reason-error', errors.reason?.message)}
           placeholder="I want to share…"
         />
       </label>
 
-      <FieldError message={errors.reason?.message} />
+      <FieldError
+        id="reason-error"
+        message={errors.reason?.message}
+      />
 
       {error && (
-        <p className="text-sm text-red-300">{error}</p>
+        <p role="alert" className="text-sm text-red-300">
+          {error}
+        </p>
       )}
 
       <button className="lime-button" disabled={isSubmitting}>
@@ -104,6 +129,8 @@ export function UploadForm({
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -137,6 +164,20 @@ export function UploadForm({
     }
   });
 
+  // Without this, missing the drop area makes the browser open the
+  // file and lose the form.
+  useEffect(() => {
+    const block = (event: Event) => event.preventDefault();
+
+    window.addEventListener('dragover', block);
+    window.addEventListener('drop', block);
+
+    return () => {
+      window.removeEventListener('dragover', block);
+      window.removeEventListener('drop', block);
+    };
+  }, []);
+
   const { errors, isSubmitting } = form.formState;
   const isPublic = form.watch('visibility') === 'public';
 
@@ -146,6 +187,29 @@ export function UploadForm({
     setError('');
     setFileError(problem);
     setFile(chosen && !problem ? chosen : null);
+  }
+
+  function dropFile(event: DragEvent) {
+    event.preventDefault();
+    setDragging(false);
+
+    const { files } = event.dataTransfer;
+
+    if (isSubmitting || files.length === 0) {
+      return;
+    }
+
+    if (files.length > 1) {
+      setFileError('Drop one file at a time.');
+      return;
+    }
+
+    // Keeps the file name shown in the input correct.
+    if (fileInput.current) {
+      fileInput.current.files = files;
+    }
+
+    chooseFile(files[0]);
   }
 
   async function save(values: UploadValues) {
@@ -233,20 +297,31 @@ export function UploadForm({
         <input
           className="field mt-2"
           {...form.register('title')}
+          {...describe('title-error', errors.title?.message)}
         />
       </label>
 
-      <FieldError message={errors.title?.message} />
+      <FieldError
+        id="title-error"
+        message={errors.title?.message}
+      />
 
       <label className="block text-sm">
         Synopsis
         <textarea
           className="field mt-2 min-h-32"
           {...form.register('synopsis')}
+          {...describe(
+            'synopsis-error',
+            errors.synopsis?.message
+          )}
         />
       </label>
 
-      <FieldError message={errors.synopsis?.message} />
+      <FieldError
+        id="synopsis-error"
+        message={errors.synopsis?.message}
+      />
 
       <label className="block text-sm">
         Genre
@@ -266,7 +341,10 @@ export function UploadForm({
         </select>
       </label>
 
-      <FieldError message={errors.genreId?.message} />
+      <FieldError
+        id="genre-error"
+        message={errors.genreId?.message}
+      />
 
       <label className="block text-sm">
         Visibility
@@ -287,23 +365,46 @@ export function UploadForm({
 
       {!upload && (
         <>
-          <label className="block text-sm">
-            MP4 file
-            <input
-              className="field mt-2"
-              type="file"
-              accept="video/mp4,.mp4"
-              onChange={(event) =>
-                chooseFile(event.target.files?.[0])
+          <div
+            onDragOver={() => setDragging(true)}
+            onDragLeave={(event) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as Node | null
+                )
+              ) {
+                setDragging(false);
               }
-            />
-          </label>
+            }}
+            onDrop={dropFile}
+            className={`rounded-xl border-2 border-dashed p-4 transition-colors ${
+              dragging
+                ? 'border-[var(--lime)] bg-[var(--lime)]/10'
+                : 'border-[var(--line)]'
+            }`}
+          >
+            <label className="block text-sm">
+              MP4 file
+              <input
+                ref={fileInput}
+                {...describe('file-error', fileError)}
+                className="field mt-2"
+                type="file"
+                accept="video/mp4,.mp4"
+                onChange={(event) =>
+                  chooseFile(event.target.files?.[0])
+                }
+              />
+            </label>
 
-          <p className="muted text-xs">
-            One MP4 file, up to 12 MiB.
-          </p>
+            <p className="muted mt-3 text-xs">
+              {dragging
+                ? 'Drop the video to add it.'
+                : 'Drag a video here or choose one. One MP4 file, up to 12 MiB.'}
+            </p>
+          </div>
 
-          <FieldError message={fileError} />
+          <FieldError id="file-error" message={fileError} />
 
           {file && preview && (
             <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-black">
@@ -329,18 +430,25 @@ export function UploadForm({
             <input
               type="checkbox"
               {...form.register('rightsConfirmed')}
+              {...describe(
+                'rights-error',
+                errors.rightsConfirmed?.message
+              )}
             />
             I own this media or have permission to share it.
           </label>
 
           <FieldError
+            id="rights-error"
             message={errors.rightsConfirmed?.message}
           />
         </>
       )}
 
       {error && (
-        <p className="text-sm text-red-300">{error}</p>
+        <p role="alert" className="text-sm text-red-300">
+          {error}
+        </p>
       )}
 
       {progress !== null && (

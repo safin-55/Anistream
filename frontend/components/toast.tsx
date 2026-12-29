@@ -5,24 +5,33 @@ import { CheckCircle2, CircleAlert, X } from 'lucide-react';
 
 type ToastKind = 'success' | 'error';
 
+type ToastAction = {
+  label: string;
+  run: () => void;
+};
+
 type ToastMessage = {
   id: number;
   text: string;
   kind: ToastKind;
+  action?: ToastAction;
 };
 
 const EVENT = 'anistream:toast';
 const VISIBLE_MS = 5000;
+// Messages with a button stay longer so there is time to use it.
+const ACTION_VISIBLE_MS = 10_000;
 
 let nextId = 1;
 
 export function toast(
   text: string,
-  kind: ToastKind = 'success'
+  kind: ToastKind = 'success',
+  action?: ToastAction
 ) {
   window.dispatchEvent(
     new CustomEvent<ToastMessage>(EVENT, {
-      detail: { id: nextId++, text, kind }
+      detail: { id: nextId++, text, kind, action }
     })
   );
 }
@@ -42,7 +51,10 @@ export function Toaster() {
       const item = (event as CustomEvent<ToastMessage>).detail;
 
       setItems((current) => [...current.slice(-2), item]);
-      setTimeout(() => dismiss(item.id), VISIBLE_MS);
+      setTimeout(
+        () => dismiss(item.id),
+        item.action ? ACTION_VISIBLE_MS : VISIBLE_MS
+      );
     };
 
     window.addEventListener(EVENT, show);
@@ -76,6 +88,18 @@ export function Toaster() {
           <span className="min-w-0 flex-1 break-words">
             {item.text}
           </span>
+
+          {item.action && (
+            <button
+              className="font-bold text-[var(--lime)]"
+              onClick={() => {
+                dismiss(item.id);
+                item.action?.run();
+              }}
+            >
+              {item.action.label}
+            </button>
+          )}
 
           <button
             aria-label="Dismiss message"
