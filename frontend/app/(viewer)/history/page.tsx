@@ -1,13 +1,34 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { page, serverApi } from '@/lib/server-api';
+import { formatTime } from '@/lib/format';
+import {
+  pageHref,
+  pageNumber,
+  type SearchValue
+} from '@/lib/paging';
 import type { ProgressItem } from '@/lib/types';
-import { EmptyState } from '@/components/ui';
+import { EmptyState, Pagination } from '@/components/ui';
 import { DeleteButton } from '@/components/client-actions';
 
-export default async function HistoryPage() {
-  const history = await serverApi<any>('/me/progress?limit=50')
-    .then(page<ProgressItem>);
+const PATH = '/history';
+
+export default async function HistoryPage({
+  searchParams
+}: {
+  searchParams: Promise<{ page?: SearchValue }>;
+}) {
+  const current = pageNumber((await searchParams).page);
+
+  const history = await serverApi<any>(
+    `/me/progress?limit=10&page=${current}`
+  ).then(page<ProgressItem>);
+
+  // Clearing the last episode on a page leaves that page empty.
+  if (history.data.length === 0 && history.meta.total > 0) {
+    redirect(pageHref(PATH, {}, history.meta.totalPages));
+  }
 
   return (
     <div>
@@ -54,7 +75,7 @@ export default async function HistoryPage() {
                 <p className="muted mt-2 text-xs">
                   {item.isCompleted
                     ? 'Completed'
-                    : `${item.lastPositionSeconds}s of ${item.durationSeconds}s`}
+                    : `${formatTime(item.lastPositionSeconds)} of ${formatTime(item.durationSeconds)}`}
                 </p>
               </div>
 
@@ -68,11 +89,14 @@ export default async function HistoryPage() {
               <DeleteButton
                 path={`/me/progress/${item.episodeId}`}
                 label="Clear"
+                success="Viewing position cleared"
               />
             </div>
           ))
         )}
       </div>
+
+      <Pagination meta={history.meta} path={PATH} />
     </div>
   );
 }

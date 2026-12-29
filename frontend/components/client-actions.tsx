@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { clientApi } from '@/lib/api';
+import { toast } from '@/components/toast';
 
 export function LogoutButton() {
   const router = useRouter();
@@ -56,6 +57,16 @@ export function WatchlistButton({
       }
 
       setActive(!active);
+      toast(
+        active ? 'Removed from My List' : 'Added to My List'
+      );
+    } catch (e) {
+      toast(
+        e instanceof Error
+          ? e.message
+          : 'Unable to update My List',
+        'error'
+      );
     } finally {
       setBusy(false);
     }
@@ -79,15 +90,16 @@ export function WatchlistButton({
 export function DeleteButton({
   path,
   label = 'Delete',
+  success = 'Deleted',
   redirectTo
 }: {
   path: string;
   label?: string;
+  success?: string;
   redirectTo?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   async function deleteItem() {
     if (!confirm('Delete this item?')) {
@@ -95,12 +107,13 @@ export function DeleteButton({
     }
 
     setBusy(true);
-    setError('');
 
     try {
       await clientApi(path, {
         method: 'DELETE'
       });
+
+      toast(success);
 
       if (redirectTo) {
         router.push(redirectTo);
@@ -108,8 +121,9 @@ export function DeleteButton({
         router.refresh();
       }
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : 'Unable to delete'
+      toast(
+        e instanceof Error ? e.message : 'Unable to delete',
+        'error'
       );
     } finally {
       setBusy(false);
@@ -117,18 +131,37 @@ export function DeleteButton({
   }
 
   return (
-    <>
-      <button
-        className="text-sm text-red-300"
-        disabled={busy}
-        onClick={deleteItem}
-      >
-        {busy ? 'Deleting…' : label}
-      </button>
+    <button
+      className="text-sm text-red-300"
+      disabled={busy}
+      onClick={deleteItem}
+    >
+      {busy ? 'Deleting…' : label}
+    </button>
+  );
+}
 
-      {error && (
-        <p className="text-xs text-red-300">{error}</p>
-      )}
-    </>
+export function CopyLinkButton({
+  path,
+  className = 'ghost-button'
+}: {
+  path: string;
+  className?: string;
+}) {
+  async function copy() {
+    const link = new URL(path, window.location.origin).href;
+
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Share link copied');
+    } catch {
+      toast(`Copy this link: ${link}`, 'error');
+    }
+  }
+
+  return (
+    <button className={className} onClick={copy}>
+      Copy share link
+    </button>
   );
 }

@@ -36,8 +36,30 @@ headers, so private clips play for their owner without exposing the token.
 
 The watch page can reuse components/video-player.tsx. Pass the playback
 response, episodeId, the episode duration in seconds, the saved position
-and signedIn. It saves on pause, at the end and when the viewer leaves.
+and signedIn. It saves every 15 seconds, on pause, at the end and when the
+viewer leaves. Shortcuts: Space, left and right arrows, M and F.
 
 Browser check: request access, approve it as admin, upload a private MP4,
 confirm a second account gets a 404, make it public and open it signed out.
 Then watch one episode from two accounts and compare their positions.
+
+My uploads keeps its search, visibility filter and page number in the URL.
+Call toast(text) or toast(text, 'error') from components/toast.tsx to show
+a message.
+
+Do not add loading.tsx under app/(viewer). In testing it often left the
+browser on the edit page after a save.
+
+## Browser tests
+
+The tests need Google Chrome, the database, the backend on port 3000 and
+the admin account from .env. They create accounts and clips, so run them
+only against a local database.
+
+```bash
+cd frontend
+npm run test:e2e
+```
+
+Stop npm run dev first, because the command builds the website and runs it
+on port 3002. The watch page test is skipped until /watch exists.

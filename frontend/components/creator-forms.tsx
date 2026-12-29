@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,12 +11,27 @@ import {
   uploadSchema
 } from '@/lib/validation';
 import { clientApi } from '@/lib/api';
+import { formatBytes } from '@/lib/format';
+import { uploadClip } from '@/lib/upload';
+import { toast } from '@/components/toast';
 import type { Genre, Upload } from '@/lib/types';
 
 const MAX_FILE_BYTES = 12 * 1024 * 1024;
 
 type RequestValues = z.infer<typeof creatorRequestSchema>;
 type UploadValues = z.infer<typeof uploadSchema>;
+
+function fileProblem(file: File) {
+  if (!file.name.toLowerCase().endsWith('.mp4')) {
+    return 'Choose an MP4 file. Other video types are not supported.';
+  }
+
+  if (file.size > MAX_FILE_BYTES) {
+    return `This file is ${formatBytes(file.size)}. Choose one up to 12 MiB.`;
+  }
+
+  return file.size === 0 ? 'This file is empty.' : '';
+}
 
 function FieldError({ message }: { message?: string }) {
   return message ? (
@@ -43,6 +58,7 @@ export function CreatorRequestForm() {
         body: JSON.stringify(values)
       });
 
+      toast('Request sent for review');
       router.refresh();
     } catch (e) {
       setError(
@@ -87,7 +103,27 @@ export function UploadForm({
 }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState('');
+  const [preview, setPreview] = useState('');
+  const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const uploading = useRef<AbortController | null>(null);
+
+  // Leaving the page stops an upload that is still being sent.
+  useEffect(() => () => uploading.current?.abort(), []);
+
+  useEffect(() => {
+    if (!file) {
+      setPreview('');
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+
+    setPreview(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const form = useForm<UploadValues>({
     resolver: zodResolver(uploadSchema),
@@ -102,6 +138,15 @@ export function UploadForm({
   });
 
   const { errors, isSubmitting } = form.formState;
+  const isPublic = form.watch('visibility') === 'public';
+
+  function chooseFile(chosen?: File) {
+    const problem = chosen ? fileProblem(chosen) : '';
+
+    setError('');
+    setFileError(problem);
+    setFile(chosen && !problem ? chosen : null);
+  }
 
   async function save(values: UploadValues) {
     const { title, synopsis, visibility } = values;
@@ -126,13 +171,6 @@ export function UploadForm({
       throw new Error('Choose an MP4 file');
     }
 
-    if (
-      !file.name.toLowerCase().endsWith('.mp4') ||
-      file.size > MAX_FILE_BYTES
-    ) {
-      throw new Error('Use one MP4 file up to 12 MiB');
-    }
-
     const body = new FormData();
 
     body.set('title', title);
@@ -146,7 +184,19 @@ export function UploadForm({
 
     body.set('file', file);
 
-    await clientApi('/uploads', { method: 'POST', body });
+    uploading.current = new AbortController();
+    setProgress(0);
+
+    try {
+      await uploadClip(
+        body,
+        uploading.current.signal,
+        setProgress
+      );
+    } finally {
+      uploading.current = null;
+      setProgress(null);
+    }
   }
 
   async function submit(values: UploadValues) {
@@ -155,10 +205,20 @@ export function UploadForm({
     try {
       await save(values);
 
+      toast(upload ? 'Changes saved' : 'Clip uploaded');
       router.push('/creator/uploads');
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        toast('Upload cancelled');
+        return;
+      }
+
       setError(
         e instanceof Error ? e.message : 'Unable to save upload'
+      );
+      toast(
+        upload ? 'Changes not saved' : 'Clip not uploaded',
+        'error'
       );
     }
   }
@@ -219,6 +279,12 @@ export function UploadForm({
         </select>
       </label>
 
+      <p className="muted text-xs">
+        {isPublic
+          ? 'Anyone can find and watch this clip.'
+          : 'Only you and administrators can watch this clip.'}
+      </p>
+
       {!upload && (
         <>
           <label className="block text-sm">
@@ -228,10 +294,36 @@ export function UploadForm({
               type="file"
               accept="video/mp4,.mp4"
               onChange={(event) =>
-                setFile(event.target.files?.[0] || null)
+                chooseFile(event.target.files?.[0])
               }
             />
           </label>
+
+          <p className="muted text-xs">
+            One MP4 file, up to 12 MiB.
+          </p>
+
+          <FieldError message={fileError} />
+
+          {file && preview && (
+            <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-black">
+              <video
+                aria-label="Preview of the chosen clip"
+                className="aspect-video w-full"
+                controls
+                muted
+                playsInline
+                src={preview}
+              />
+
+              <p className="muted flex justify-between gap-3 bg-[#101612] p-3 text-xs">
+                <span className="truncate">{file.name}</span>
+                <span className="shrink-0">
+                  {formatBytes(file.size)}
+                </span>
+              </p>
+            </div>
+          )}
 
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -251,13 +343,50 @@ export function UploadForm({
         <p className="text-sm text-red-300">{error}</p>
       )}
 
-      <button className="lime-button" disabled={isSubmitting}>
-        {isSubmitting
-          ? 'Saving…'
-          : upload
-            ? 'Save changes'
-            : 'Upload clip'}
-      </button>
+      {progress !== null && (
+        <div>
+          <div
+            role="progressbar"
+            aria-label="Upload progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            className="h-2 overflow-hidden rounded-full bg-[#263229]"
+          >
+            <div
+              className="h-full bg-[var(--lime)] transition-[width]"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+
+          <p className="muted mt-2 text-xs">
+            {progress < 100
+              ? `Uploading ${progress}%`
+              : 'Checking and saving your clip…'}
+          </p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="lime-button" disabled={isSubmitting}>
+          {isSubmitting
+            ? 'Saving…'
+            : upload
+              ? 'Save changes'
+              : 'Upload clip'}
+        </button>
+
+        {/* Once everything is sent, the server may already be saving it. */}
+        {progress !== null && progress < 100 && (
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => uploading.current?.abort()}
+          >
+            Cancel upload
+          </button>
+        )}
+      </div>
     </form>
   );
 }

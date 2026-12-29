@@ -1,0 +1,259 @@
+import { expect, test } from '@playwright/test';
+
+import {
+  addClip,
+  api,
+  CLIP,
+  createCreator,
+  createViewer,
+  openAs,
+  publishEpisode,
+  reviewRequest,
+  sharedCreator,
+  videoReady
+} from './helpers';
+
+test('a viewer can request, be rejected, reapply and be approved', async ({
+  browser
+}) => {
+  const viewer = await createViewer();
+  const page = await openAs(browser, viewer);
+
+  await page.goto('/creator/uploads/new');
+  await expect(page).toHaveURL(/\/creator\/access$/);
+
+  await page.getByRole('textbox').fill('short');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByText('Use at least 10 characters')).toBeVisible();
+
+  await page.getByRole('textbox').fill('I animate short clips.');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByText('Request sent for review')).toBeVisible();
+  await expect(page.getByText('pending')).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+
+  await reviewRequest(viewer, 'rejected', 'Please add more detail');
+  await page.reload();
+  await expect(page.getByText('Please add more detail')).toBeVisible();
+
+  await page.getByRole('textbox').fill('I animate short original clips.');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByText('pending')).toBeVisible();
+
+  await reviewRequest(viewer, 'approved');
+  await page.reload();
+  await expect(page.getByText('Creator access is on')).toBeVisible();
+});
+
+test('the upload form checks, previews and uploads a file', async ({
+  browser
+}) => {
+  const page = await openAs(browser, await createCreator());
+  const file = page.getByLabel('MP4 file');
+  const preview = page.getByLabel('Preview of the chosen clip');
+
+  await page.goto('/creator/uploads/new');
+  await expect(
+    page.getByText('Only you and administrators can watch this clip.')
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Upload clip' }).click();
+  await expect(page.getByText('Enter a title')).toBeVisible();
+  await expect(page.getByText('Enter a synopsis')).toBeVisible();
+  await expect(page.getByText('Confirm that you own')).toBeVisible();
+
+  await file.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('text')
+  });
+  await expect(page.getByText('Choose an MP4 file.')).toBeVisible();
+
+  await file.setInputFiles({
+    name: 'big.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.alloc(13 * 1024 * 1024)
+  });
+  await expect(page.getByText('This file is 13.0 MB')).toBeVisible();
+  await expect(preview).toHaveCount(0);
+
+  await page.getByLabel('Title').fill('My first clip');
+  await page.getByLabel('Synopsis').fill('A test pattern.');
+  await page.getByLabel('Visibility').selectOption('public');
+  await expect(
+    page.getByText('Anyone can find and watch this clip.')
+  ).toBeVisible();
+  await page.getByRole('checkbox').check();
+
+  await file.setInputFiles({
+    name: 'fake.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('not a video')
+  });
+  await page.getByRole('button', { name: 'Upload clip' }).click();
+  await expect(page.getByText('Clip not uploaded')).toBeVisible();
+  await expect(page.getByText('valid MP4 container')).toBeVisible();
+
+  await file.setInputFiles(CLIP);
+  await expect(preview).toBeVisible();
+  await videoReady(page);
+
+  await page.getByRole('button', { name: 'Upload clip' }).click();
+  await expect(page).toHaveURL(/\/creator\/uploads$/);
+  await expect(page.getByText('Clip uploaded')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'My first clip' })
+  ).toBeVisible();
+});
+
+test('a slow upload shows progress and can be cancelled', async ({
+  browser
+}) => {
+  const creator = await createCreator();
+  const page = await openAs(browser, creator);
+
+  await page.goto('/creator/uploads/new');
+  await page.getByLabel('Title').fill('Cancelled clip');
+  await page.getByLabel('Synopsis').fill('Never saved.');
+  await page.getByRole('checkbox').check();
+  await page.getByLabel('MP4 file').setInputFiles({
+    name: 'slow.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.alloc(8 * 1024 * 1024)
+  });
+
+  const network = await page.context().newCDPSession(page);
+
+  await network.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: 400 * 1024
+  });
+
+  await page.getByRole('button', { name: 'Upload clip' }).click();
+  await expect(page.getByText(/^Uploading [1-9]\d?%$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel upload' }).click();
+
+  await expect(page.getByText('Upload cancelled')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Upload clip' })
+  ).toBeEnabled();
+
+  const uploads = await api('GET', '/uploads/me', creator.token);
+
+  expect(uploads.meta.total).toBe(0);
+});
+
+test('uploads can be searched, filtered and paged from the URL', async ({
+  browser
+}) => {
+  const creator = await createCreator();
+
+  for (let number = 1; number <= 11; number += 1) {
+    await addClip(
+      creator,
+      `Clip ${String(number).padStart(2, '0')}`,
+      number === 3 ? 'public' : 'private'
+    );
+  }
+
+  const page = await openAs(browser, creator);
+  const clips = page.getByRole('heading', { level: 2 });
+
+  await page.goto('/creator/uploads');
+  await expect(clips).toHaveCount(10);
+  await page.getByRole('link', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/\?page=2$/);
+  await expect(clips).toHaveText(['Clip 01']);
+
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('Clip deleted')).toBeVisible();
+  await expect(clips).toHaveCount(10);
+
+  await page.getByLabel('Filter by visibility').selectOption('public');
+  await expect(page).toHaveURL(/\?visibility=public$/);
+  await expect(clips).toHaveText(['Clip 03']);
+  await page.reload();
+  await expect(clips).toHaveText(['Clip 03']);
+
+  await page.getByLabel('Search your uploads').fill('nothing here');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('No matching clips')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Clear' }).click();
+  await expect(page).toHaveURL(/\/creator\/uploads$/);
+  await expect(clips).toHaveCount(10);
+
+  await page.goto('/creator/uploads?page=abc&visibility=wrong');
+  await expect(clips).toHaveCount(10);
+});
+
+test('private clips stay private until they are made public', async ({
+  browser
+}) => {
+  const creator = await sharedCreator();
+  const id = await addClip(creator, 'Secret clip', 'private');
+  const owner = await openAs(browser, creator);
+  const other = await openAs(browser, await createViewer());
+  const guest = await openAs(browser);
+
+  await owner.goto(`/clips/${id}`);
+  await videoReady(owner);
+  await expect(
+    owner.getByRole('button', { name: 'Copy share link' })
+  ).toHaveCount(0);
+
+  await other.goto(`/clips/${id}`);
+  await expect(other.getByText('This title wandered off.')).toBeVisible();
+  expect((await other.request.get(`/api/media/${id}`)).status()).toBe(404);
+
+  await owner.goto(`/creator/uploads/${id}/edit`);
+  await owner.getByLabel('Title').fill('Shared clip');
+  await owner.getByLabel('Visibility').selectOption('public');
+  await owner.getByRole('button', { name: 'Save changes' }).click();
+  await expect(owner.getByText('Changes saved')).toBeVisible();
+  await expect(
+    owner.getByRole('heading', { name: 'Shared clip' })
+  ).toBeVisible();
+
+  await other.goto(`/creator/uploads/${id}/edit`);
+  await expect(other.getByText('This title wandered off.')).toBeVisible();
+
+  await guest
+    .context()
+    .grantPermissions(['clipboard-read', 'clipboard-write']);
+  await guest.goto(`/clips/${id}`);
+  await videoReady(guest);
+  await guest.getByRole('button', { name: 'Copy share link' }).click();
+  await expect(guest.getByText('Share link copied')).toBeVisible();
+  expect(
+    await guest.evaluate(() => navigator.clipboard.readText())
+  ).toBe(guest.url());
+
+  const part = await guest.request.get(`/api/media/${id}`, {
+    headers: { Range: 'bytes=0-31' }
+  });
+
+  expect(part.status()).toBe(206);
+  expect((await part.body()).length).toBe(32);
+});
+
+test('a clip used by an episode cannot be deleted', async ({
+  browser
+}) => {
+  const creator = await sharedCreator();
+  const id = await addClip(creator, 'Linked clip', 'public');
+  const episode = await publishEpisode(id);
+  const page = await openAs(browser, creator);
+
+  await page.goto(`/creator/uploads/${id}/edit`);
+  await page.getByRole('button', { name: 'Delete clip' }).click();
+  await expect(page.getByText('Unlink this upload')).toBeVisible();
+
+  await episode.remove();
+  await page.getByRole('button', { name: 'Delete clip' }).click();
+  await expect(page.getByText('Clip deleted')).toBeVisible();
+  await expect(page).toHaveURL(/\/creator\/uploads$/);
+});

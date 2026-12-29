@@ -42,6 +42,7 @@ export default async function EditUploadPage({
         <DeleteButton
           path={`/uploads/${upload.id}`}
           label="Delete clip"
+          success="Clip deleted"
           redirectTo="/creator/uploads"
         />
       </div>
