@@ -37,7 +37,8 @@ headers, so private clips play for their owner without exposing the token.
 The watch page can reuse components/video-player.tsx. Pass the playback
 response, episodeId, the episode duration in seconds, the saved position
 and signedIn. It saves every 15 seconds, on pause, at the end and when the
-viewer leaves. Shortcuts: Space, left and right arrows, M and F.
+viewer leaves. It also has playback speed, a floating video and a list of
+shortcuts, opened with the ? key. The clip page uses the same player.
 
 Browser check: request access, approve it as admin, upload a private MP4,
 confirm a second account gets a 404, make it public and open it signed out.
@@ -49,6 +50,14 @@ a message.
 
 My List and history offer Undo instead of asking first. Undo sends the item
 back with a PUT request, so a restored item moves to the top of its list.
+
+The upload and edit forms warn before unsaved work is lost. The title and
+synopsis are kept in the browser per account until the form is saved or the
+user signs out. The chosen video is not kept, and Back gives no warning.
+
+Public clip links have a title, description and picture for chat apps. Set
+SITE_URL to the full website address when the site goes online, or the
+picture links will point to localhost.
 
 Thumbnails are a frame from the clip, loaded through /api/media only when
 the card is near the screen. No image is stored.
@@ -73,6 +82,9 @@ npm run test:e2e
 
 Stop npm run dev first, because the command builds the website and runs it
 on port 3002. The watch page test is skipped until /watch exists.
+
+GitHub runs the same tests on every pull request, using
+.github/workflows/frontend-tests.yml and a temporary database.
 
 The accessibility tests scan each viewer and creator page against WCAG 2.1 A
 and AA rules. The scanner cannot judge text over gradients, so check that
