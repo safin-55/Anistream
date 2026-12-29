@@ -8,12 +8,8 @@ import {
   type SearchValue
 } from '@/lib/paging';
 import type { WatchlistItem } from '@/lib/types';
-import {
-  EmptyState,
-  Pagination,
-  PosterCard
-} from '@/components/ui';
-import { DeleteButton } from '@/components/client-actions';
+import { EmptyState, Pagination } from '@/components/ui';
+import { MyListGrid } from '@/components/my-list-grid';
 import { PosterSkeleton } from '@/components/skeletons';
 
 const PATH = '/my-list';
@@ -41,33 +37,7 @@ async function SavedTitles({ current }: { current: number }) {
 
   return (
     <>
-      <div className="mt-8 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-5">
-        {list.data.map((item) => (
-          <div key={item.animeId}>
-            <PosterCard
-              anime={{
-                id: item.animeId,
-                title: item.title,
-                posterUrl: item.posterUrl,
-                kind: 'anime',
-                synopsis: '',
-                createdAt: '',
-                detailPath: ''
-              }}
-            />
-
-            <div className="mt-2 text-center">
-              <DeleteButton
-                path={`/me/watchlist/${item.animeId}`}
-                label="Remove"
-                name={item.title}
-                success="Removed from My List"
-                undo={{}}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
+      <MyListGrid items={list.data} />
 
       <Pagination meta={list.meta} path={PATH} />
     </>
