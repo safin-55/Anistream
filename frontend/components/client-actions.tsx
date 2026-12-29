@@ -90,19 +90,43 @@ export function WatchlistButton({
 export function DeleteButton({
   path,
   label = 'Delete',
+  name,
   success = 'Deleted',
-  redirectTo
+  redirectTo,
+  undo
 }: {
   path: string;
   label?: string;
+  // Tells screen readers which item the button belongs to.
+  name?: string;
   success?: string;
   redirectTo?: string;
+  // Body for the PUT request that restores the item.
+  undo?: Record<string, unknown>;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
+  async function restore() {
+    try {
+      await clientApi(path, {
+        method: 'PUT',
+        body: JSON.stringify(undo)
+      });
+
+      toast('Restored');
+      router.refresh();
+    } catch (e) {
+      toast(
+        e instanceof Error ? e.message : 'Unable to restore',
+        'error'
+      );
+    }
+  }
+
   async function deleteItem() {
-    if (!confirm('Delete this item?')) {
+    // Anything that can be undone does not need a warning first.
+    if (!undo && !confirm('Delete this item?')) {
       return;
     }
 
@@ -113,7 +137,14 @@ export function DeleteButton({
         method: 'DELETE'
       });
 
-      toast(success);
+      toast(
+        success,
+        'success',
+        undo && {
+          label: 'Undo',
+          run: () => void restore()
+        }
+      );
 
       if (redirectTo) {
         router.push(redirectTo);
@@ -137,6 +168,7 @@ export function DeleteButton({
       onClick={deleteItem}
     >
       {busy ? 'Deleting…' : label}
+      {name && <span className="sr-only"> {name}</span>}
     </button>
   );
 }
