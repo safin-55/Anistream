@@ -12,6 +12,7 @@ import {
 import type { ProgressItem } from '@/lib/types';
 import { EmptyState, Pagination } from '@/components/ui';
 import { DeleteButton } from '@/components/client-actions';
+import { DayGroups } from '@/components/day-groups';
 import { HistorySkeleton } from '@/components/skeletons';
 
 const PATH = '/history';
@@ -39,61 +40,63 @@ async function WatchedEpisodes({ current }: { current: number }) {
 
   return (
     <>
-      <div className="mt-8 space-y-3">
-        {history.data.map((item) => (
-          <div
-            key={item.episodeId}
-            className="surface flex flex-wrap items-center gap-4 p-4"
-          >
-            <div className="min-w-0 flex-1">
-              <Link
-                className="font-bold hover:text-[var(--lime)]"
-                href={`/watch/${item.episodeId}`}
-              >
-                {item.episodeTitle}
-              </Link>
+      <DayGroups
+        now={Date.now()}
+        items={history.data.map((item) => ({
+          id: item.episodeId,
+          date: item.updatedAt,
+          content: (
+            <div className="surface flex flex-wrap items-center gap-4 p-4">
+              <div className="min-w-0 flex-1">
+                <Link
+                  className="font-bold hover:text-[var(--lime)]"
+                  href={`/watch/${item.episodeId}`}
+                >
+                  {item.episodeTitle}
+                </Link>
 
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#263229]">
-                <div
-                  className="h-full bg-[var(--lime)]"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      (item.lastPositionSeconds /
-                        item.durationSeconds) *
-                        100
-                    )}%`
-                  }}
-                />
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#263229]">
+                  <div
+                    className="h-full bg-[var(--lime)]"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (item.lastPositionSeconds /
+                          item.durationSeconds) *
+                          100
+                      )}%`
+                    }}
+                  />
+                </div>
+
+                <p className="muted mt-2 text-xs">
+                  {item.isCompleted
+                    ? 'Completed'
+                    : `${formatTime(item.lastPositionSeconds)} of ${formatTime(item.durationSeconds)}`}
+                </p>
               </div>
 
-              <p className="muted mt-2 text-xs">
-                {item.isCompleted
-                  ? 'Completed'
-                  : `${formatTime(item.lastPositionSeconds)} of ${formatTime(item.durationSeconds)}`}
-              </p>
+              <Link
+                className="lime-button px-4 py-2 text-sm"
+                href={`/watch/${item.episodeId}`}
+              >
+                Resume
+                <span className="sr-only"> {item.episodeTitle}</span>
+              </Link>
+
+              <DeleteButton
+                path={`/me/progress/${item.episodeId}`}
+                label="Clear"
+                name={item.episodeTitle}
+                success="Viewing position cleared"
+                undo={{
+                  lastPositionSeconds: item.lastPositionSeconds
+                }}
+              />
             </div>
-
-            <Link
-              className="lime-button px-4 py-2 text-sm"
-              href={`/watch/${item.episodeId}`}
-            >
-              Resume
-              <span className="sr-only"> {item.episodeTitle}</span>
-            </Link>
-
-            <DeleteButton
-              path={`/me/progress/${item.episodeId}`}
-              label="Clear"
-              name={item.episodeTitle}
-              success="Viewing position cleared"
-              undo={{
-                lastPositionSeconds: item.lastPositionSeconds
-              }}
-            />
-          </div>
-        ))}
-      </div>
+          )
+        }))}
+      />
 
       <Pagination meta={history.meta} path={PATH} />
     </>

@@ -1,22 +1,51 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { serverApi } from '@/lib/server-api';
-import type { Upload } from '@/lib/types';
+import { getClip } from '@/lib/clips';
+import { SITE_URL } from '@/lib/constants';
 import { VideoPlayer } from '@/components/video-player';
 import { CopyLinkButton } from '@/components/client-actions';
+
+export async function generateMetadata({
+  params
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const clip = await getClip((await params).id);
+
+  if (!clip) {
+    return { title: 'AniStream' };
+  }
+
+  const title = `${clip.title} | AniStream`;
+
+  if (clip.visibility !== 'public') {
+    return { title, robots: { index: false } };
+  }
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title,
+    description: clip.synopsis,
+    openGraph: {
+      type: 'website',
+      siteName: 'AniStream',
+      title: clip.title,
+      description: clip.synopsis,
+      url: `/clips/${clip.id}`
+    },
+    twitter: { card: 'summary_large_image' }
+  };
+}
 
 export default async function ClipPage({
   params
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const upload = await getClip((await params).id);
 
-  let upload: Upload;
-
-  try {
-    upload = await serverApi<Upload>(`/uploads/${id}`);
-  } catch {
+  if (!upload) {
     notFound();
   }
 

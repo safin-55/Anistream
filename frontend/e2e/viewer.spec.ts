@@ -126,6 +126,119 @@ test('the player responds to keyboard shortcuts', async ({ browser }) => {
   expect((await time(page)) - before).toBeCloseTo(5, 1);
 });
 
+test('several titles can be removed and restored together', async ({
+  browser
+}) => {
+  const viewer = await sharedCreator();
+  const clip = await addClip(viewer, 'Batch', 'public');
+  const episodes = [
+    await publishEpisode(clip),
+    await publishEpisode(clip),
+    await publishEpisode(clip)
+  ];
+
+  const saved = async () =>
+    (await api('GET', '/me/watchlist', viewer.token)).data.map(
+      (item: { title: string }) => item.title
+    );
+
+  try {
+    for (const { animeId } of episodes) {
+      await api('PUT', `/me/watchlist/${animeId}`, viewer.token);
+    }
+
+    const before = await saved();
+    const page = await openAs(browser, viewer);
+
+    await page.goto('/my-list');
+    await page.getByLabel(`Select ${before[0]}`).check();
+    await page.getByLabel(`Select ${before[1]}`).check();
+    await page.getByRole('button', { name: 'Remove 2 titles' }).click();
+    await expect(page.getByText('2 titles removed')).toBeVisible();
+    await expect(page.getByRole('img', { name: before[0] })).toHaveCount(0);
+    await expect(page.getByRole('img', { name: before[2] })).toBeVisible();
+    expect(await saved()).toEqual([before[2]]);
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('2 titles restored')).toBeVisible();
+    await expect(page.getByRole('img', { name: before[0] })).toBeVisible();
+    expect(await saved()).toEqual(before);
+
+    await page.getByLabel('Select all').check();
+    await page.getByRole('button', { name: 'Remove 3 titles' }).click();
+    await expect(page.getByText('No saved titles yet')).toBeVisible();
+  } finally {
+    await Promise.all(episodes.map((episode) => episode.remove()));
+  }
+});
+
+test('history is grouped by day', async ({ browser }) => {
+  const viewer = await sharedCreator();
+  const clip = await addClip(viewer, 'Days', 'public');
+  const episode = await publishEpisode(clip);
+  const page = await openAs(browser, viewer);
+  const day = 24 * 60 * 60 * 1000;
+
+  try {
+    await api('PUT', `/me/progress/${episode.episodeId}`, viewer.token, {
+      lastPositionSeconds: 7
+    });
+
+    // Moves the browser's clock on, since saved dates cannot be changed.
+    for (const [days, label] of [
+      [0, 'Today'],
+      [1, 'Yesterday'],
+      [2, 'Earlier']
+    ] as const) {
+      await page.clock.setFixedTime(Date.now() + days * day);
+      await page.goto('/history');
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+        label
+      ]);
+    }
+  } finally {
+    await episode.remove();
+  }
+});
+
+test('the player has speed, floating video and a shortcut list', async ({
+  browser
+}) => {
+  const id = await addClip(await sharedCreator(), 'Extras', 'public');
+  const page = await openAs(browser);
+  const speed = page.getByLabel('Speed');
+  const list = page.getByText('Show or hide this list');
+  const rate = () =>
+    page.evaluate(() => document.querySelector('video')!.playbackRate);
+  const floating = () =>
+    page.evaluate(() => Boolean(document.pictureInPictureElement));
+
+  await page.goto(`/clips/${id}`);
+  await videoReady(page);
+
+  await speed.selectOption('1.5');
+  expect(await rate()).toBe(1.5);
+
+  await page.getByRole('region', { name: 'Video player' }).focus();
+  await page.keyboard.press('>');
+  await expect(speed).toHaveValue('1.75');
+  await page.keyboard.press('<');
+  await page.keyboard.press('<');
+  await expect(speed).toHaveValue('1.25');
+
+  await expect(list).toBeHidden();
+  await page.keyboard.press('?');
+  await expect(list).toBeVisible();
+  await page.getByRole('button', { name: 'Shortcuts' }).click();
+  await expect(list).toBeHidden();
+
+  await page.getByRole('button', { name: 'Floating video' }).click();
+  await expect.poll(floating).toBe(true);
+  await page.getByRole('region', { name: 'Video player' }).focus();
+  await page.keyboard.press('p');
+  await expect.poll(floating).toBe(false);
+});
+
 test('pages fit a phone screen', async ({ browser }) => {
   const creator = await sharedCreator();
   const id = await addClip(creator, 'Phone clip', 'public');

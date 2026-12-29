@@ -1,0 +1,91 @@
+name: Browser tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_DB: anistream
+          POSTGRES_USER: anistream
+          POSTGRES_PASSWORD: local_dev_only
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U anistream -d anistream"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+
+    env:
+      DATABASE_URL: postgresql://anistream:local_dev_only@127.0.0.1:5433/anistream
+      MEDIA_HOSTS: media.example.test
+      ADMIN_USERNAME: ci_admin
+      ADMIN_EMAIL: ci_admin@anistream.test
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      # Made fresh for every run, so nothing secret is stored.
+      - name: Create test passwords
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "ADMIN_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix frontend
+
+      - name: Start the backend
+        run: |
+          npm run build
+          npm run db:migrate
+          npm run seed:admin
+          nohup node dist/main.js > backend.log 2>&1 &
+
+      - name: Wait for the backend
+        run: |
+          curl --silent --show-error --fail --output /dev/null \
+            --retry 30 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:3000/api/v1/genres
+
+      # Uses the Google Chrome that comes with the GitHub machine.
+      - name: Run the browser tests
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - name: Show the backend log
+        if: failure()
+        run: cat backend.log
+
+      - name: Keep the failed test details
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: frontend/test-results
+          retention-days: 7

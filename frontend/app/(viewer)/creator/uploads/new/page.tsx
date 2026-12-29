@@ -26,7 +26,7 @@ export default async function NewUploadPage() {
         Upload a clip
       </h1>
 
-      <UploadForm genres={genres.data} />
+      <UploadForm userId={user.id} genres={genres.data} />
     </div>
   );
 }

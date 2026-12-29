@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,10 +11,23 @@ import {
 import type { Playback } from '@/lib/types';
 import { clientApi } from '@/lib/api';
 import { formatTime } from '@/lib/format';
+import { toast } from '@/components/toast';
 
 const LOAD_ERROR = 'The playback source could not be loaded.';
 const AUTOSAVE_MS = 15_000;
 const SKIP_SECONDS = 5;
+// The same steps as Chrome's own speed menu.
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+const SHORTCUTS = [
+  ['Space', 'Play or pause'],
+  ['← →', 'Skip 5 seconds'],
+  ['< >', 'Change speed'],
+  ['M', 'Mute'],
+  ['F', 'Full screen'],
+  ['P', 'Floating video'],
+  ['?', 'Show or hide this list']
+];
 
 export function VideoPlayer({
   playback,
@@ -32,6 +46,10 @@ export function VideoPlayer({
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [resumed, setResumed] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [canFloat, setCanFloat] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const keysId = useId();
   const lastSave = useRef(0);
 
   const canSave = signedIn && Boolean(episodeId);
@@ -93,6 +111,35 @@ export function VideoPlayer({
     setResumed(false);
   }
 
+  function changeSpeed(value: number) {
+    // The video's ratechange event then updates the menu.
+    if (ref.current) {
+      ref.current.playbackRate = value;
+    }
+  }
+
+  function stepSpeed(step: number) {
+    // Read from the video, so quick key presses all count.
+    const now = ref.current?.playbackRate ?? 1;
+    const next = SPEEDS[SPEEDS.indexOf(now) + step];
+
+    if (next) {
+      changeSpeed(next);
+    }
+  }
+
+  async function toggleFloating() {
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else {
+        await ref.current?.requestPictureInPicture();
+      }
+    } catch {
+      toast('The floating video could not be opened', 'error');
+    }
+  }
+
   function shortcut(event: KeyboardEvent) {
     const video = ref.current;
 
@@ -101,7 +148,10 @@ export function VideoPlayer({
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
-      event.target instanceof HTMLButtonElement
+      event.target instanceof HTMLSelectElement ||
+      // Space presses the focused button instead.
+      (event.key === ' ' &&
+        event.target instanceof HTMLButtonElement)
     ) {
       return;
     }
@@ -130,6 +180,20 @@ export function VideoPlayer({
           void video.requestFullscreen();
         }
         break;
+      case '<':
+        stepSpeed(-1);
+        break;
+      case '>':
+        stepSpeed(1);
+        break;
+      case 'p':
+        if (canFloat) {
+          void toggleFloating();
+        }
+        break;
+      case '?':
+        setShowKeys((shown) => !shown);
+        break;
       default:
         return;
     }
@@ -144,6 +208,9 @@ export function VideoPlayer({
     if (!video) {
       return;
     }
+
+    // Not every browser can float a video.
+    setCanFloat(Boolean(document.pictureInPictureEnabled));
 
     // The browser can load or fail before React attaches its handlers.
     if (video.error) {
@@ -185,6 +252,9 @@ export function VideoPlayer({
         src={source}
         onLoadedMetadata={(event) =>
           resume(event.currentTarget)
+        }
+        onRateChange={(event) =>
+          setSpeed(event.currentTarget.playbackRate)
         }
         onPlay={() => {
           lastSave.current = performance.now();
@@ -228,9 +298,40 @@ export function VideoPlayer({
       <div className="muted flex flex-wrap items-center justify-between gap-3 bg-[#101612] p-3 text-xs">
         <span>Authorized {playback.type} source</span>
 
-        <span className="hidden sm:inline">
-          Space play · ← → 5s · M mute · F full screen
-        </span>
+        <label className="flex items-center gap-2">
+          Speed
+          <select
+            className="rounded-lg border border-[var(--line)] bg-transparent px-2 py-1 text-white"
+            value={speed}
+            onChange={(event) =>
+              changeSpeed(Number(event.target.value))
+            }
+          >
+            {SPEEDS.map((value) => (
+              <option key={value} value={value}>
+                {value}×
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {canFloat && (
+          <button
+            className="text-[var(--lime)]"
+            onClick={() => void toggleFloating()}
+          >
+            Floating video
+          </button>
+        )}
+
+        <button
+          className="text-[var(--lime)]"
+          aria-expanded={showKeys}
+          aria-controls={keysId}
+          onClick={() => setShowKeys(!showKeys)}
+        >
+          ? Shortcuts
+        </button>
 
         {canSave && (
           <button
@@ -245,6 +346,21 @@ export function VideoPlayer({
           <span>{formatTime(duration)}</span>
         )}
       </div>
+
+      <dl
+        id={keysId}
+        hidden={!showKeys}
+        className="grid gap-2 border-t border-[var(--line)] bg-[#101612] p-4 text-sm sm:grid-cols-2"
+      >
+        {SHORTCUTS.map(([keys, action]) => (
+          <div key={keys} className="flex gap-3">
+            <dt className="w-14 shrink-0 font-bold text-[var(--lime)]">
+              {keys}
+            </dt>
+            <dd>{action}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

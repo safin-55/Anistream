@@ -30,9 +30,11 @@ test('viewer and creator pages pass accessibility checks', async ({
   const creator = await createCreator();
   const id = await addClip(creator, 'Accessible clip', 'public');
   const episode = await publishEpisode(id);
+  const second = await publishEpisode(id);
   const page = await openAs(browser, creator);
 
   await api('PUT', `/me/watchlist/${episode.animeId}`, creator.token);
+  await api('PUT', `/me/watchlist/${second.animeId}`, creator.token);
   await api('PUT', `/me/progress/${episode.episodeId}`, creator.token, {
     lastPositionSeconds: 7
   });
@@ -53,6 +55,9 @@ test('viewer and creator pages pass accessibility checks', async ({
       await expectAccessible(page, path);
     }
 
+    await page.getByRole('button', { name: 'Shortcuts' }).click();
+    await expectAccessible(page, 'player with the shortcut list');
+
     await page.goto('/creator/uploads/new');
     await page.getByRole('button', { name: 'Upload clip' }).click();
     await expect(page.getByLabel('Title')).toHaveAccessibleDescription(
@@ -61,11 +66,17 @@ test('viewer and creator pages pass accessibility checks', async ({
     await expectAccessible(page, 'upload form with errors');
 
     await page.goto('/my-list');
-    await page.getByRole('button', { name: 'Remove' }).click();
-    await expect(page.getByText('Removed from My List')).toBeVisible();
+    await page.getByLabel(`Select ${episode.title}`).check();
+    await expect(
+      page.getByRole('button', { name: 'Remove 1 title' })
+    ).toBeVisible();
+    await expectAccessible(page, 'My List with a title selected');
+    await page.getByRole('button', { name: 'Remove 1 title' }).click();
+    await expect(page.getByText('1 title removed')).toBeVisible();
     await expectAccessible(page, 'message with an Undo button');
   } finally {
     await episode.remove();
+    await second.remove();
   }
 });
 
