@@ -1,20 +1,64 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import {
   currentUser,
   page,
   serverApi
 } from '@/lib/server-api';
+import { qs } from '@/lib/api';
+import { formatBytes } from '@/lib/format';
+import {
+  firstValue,
+  pageHref,
+  pageNumber,
+  type SearchValue
+} from '@/lib/paging';
 import type { Upload } from '@/lib/types';
-import { EmptyState } from '@/components/ui';
-import { DeleteButton } from '@/components/client-actions';
+import { EmptyState, Pagination } from '@/components/ui';
+import {
+  CopyLinkButton,
+  DeleteButton
+} from '@/components/client-actions';
+import { UploadsFilter } from '@/components/uploads-filter';
 
-export default async function UploadsPage() {
+const PATH = '/creator/uploads';
+
+export default async function UploadsPage({
+  searchParams
+}: {
+  searchParams: Promise<{
+    q?: SearchValue;
+    visibility?: SearchValue;
+    page?: SearchValue;
+  }>;
+}) {
+  const search = await searchParams;
+  const q = firstValue(search.q).trim().slice(0, 120);
+  const requested = firstValue(search.visibility);
+  const visibility = ['public', 'private'].includes(requested)
+    ? requested
+    : '';
+  const filters = { q, visibility };
+  const filtered = Boolean(q || visibility);
+
   const [user, uploads] = await Promise.all([
     currentUser(),
-    serverApi<any>('/uploads/me?limit=50')
-      .then(page<Upload>)
+    serverApi<any>(
+      `/uploads/me?${qs({
+        ...filters,
+        limit: 10,
+        page: pageNumber(search.page)
+      })}`
+    ).then(page<Upload>)
   ]);
+
+  // Deleting the last clip on a page leaves that page empty.
+  if (uploads.data.length === 0 && uploads.meta.total > 0) {
+    redirect(
+      pageHref(PATH, filters, uploads.meta.totalPages)
+    );
+  }
 
   const canUpload =
     user?.role === 'admin' || user?.isVerifiedUploader;
@@ -42,7 +86,21 @@ export default async function UploadsPage() {
         </Link>
       </div>
 
-      {uploads.data.length === 0 ? (
+      {(filtered || uploads.meta.total > 0) && (
+        <UploadsFilter
+          key={`${q}|${visibility}`}
+          {...filters}
+        />
+      )}
+
+      {uploads.data.length === 0 && filtered ? (
+        <div className="mt-8">
+          <EmptyState
+            title="No matching clips"
+            detail="Try a different title or clear the filters."
+          />
+        </div>
+      ) : uploads.data.length === 0 ? (
         <div className="mt-8">
           <EmptyState
             title="Your studio is empty"
@@ -65,7 +123,7 @@ export default async function UploadsPage() {
 
                   <p className="muted mt-1 text-sm">
                     {upload.visibility} ·{' '}
-                    {Math.round(upload.sizeBytes / 1024)} KB
+                    {formatBytes(upload.sizeBytes)}
                   </p>
                 </div>
 
@@ -93,12 +151,28 @@ export default async function UploadsPage() {
                   Open clip
                 </Link>
 
-                <DeleteButton path={`/uploads/${upload.id}`} />
+                {upload.visibility === 'public' && (
+                  <CopyLinkButton
+                    path={`/clips/${upload.id}`}
+                    className="hover:text-[var(--lime)]"
+                  />
+                )}
+
+                <DeleteButton
+                  path={`/uploads/${upload.id}`}
+                  success="Clip deleted"
+                />
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <Pagination
+        meta={uploads.meta}
+        path={PATH}
+        params={filters}
+      />
     </div>
   );
 }
