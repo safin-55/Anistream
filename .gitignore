@@ -7,3 +7,5 @@ samples/
 .DS_Store
 test-results/
 playwright-report/
+
+/frontend/.next/
