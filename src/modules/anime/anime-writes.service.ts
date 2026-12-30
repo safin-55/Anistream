@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { DataSource, EntityManager } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+} from 'typeorm';
 
 import { recordAudit } from '../../common/audit';
 import { httpsUrl } from '../../common/inputs';
@@ -19,51 +22,62 @@ import {
 
 @Injectable()
 export class AnimeWritesService {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+  ) {}
 
-  create(dto: CreateAnimeDto, actorId: string) {
-    return this.db.transaction(async (manager) => {
-      const {
-        genreIds = [],
-        posterUrl,
-        ...fields
-      } = dto;
+  create(
+    dto: CreateAnimeDto,
+    actorId: string,
+  ) {
+    return this.db.transaction(
+      async (manager) => {
+        const {
+          genreIds = [],
+          posterUrl,
+          ...fields
+        } = dto;
 
-      const anime = manager.getRepository(Anime);
+        const anime =
+          manager.getRepository(Anime);
 
-      const row = await anime.save(
-        anime.create({
-          ...fields,
-          posterUrl: this.poster(posterUrl),
-        }),
-      );
+        const row = await anime.save(
+          anime.create({
+            ...fields,
+            posterUrl: this.poster(
+              posterUrl,
+            ),
+          }),
+        );
 
-      await this.replaceGenres(
-        manager,
-        row.id,
-        genreIds,
-      );
+        await this.replaceGenres(
+          manager,
+          row.id,
+          genreIds,
+        );
 
-      await recordAudit(
-        manager,
-        actorId,
-        'create',
-        'anime',
-        row.id,
-        {
-          isPublished: row.isPublished,
-        },
-      );
+        await recordAudit(
+          manager,
+          actorId,
+          'create',
+          'anime',
+          row.id,
+          {
+            isPublished:
+              row.isPublished,
+          },
+        );
 
-      return anime.findOneOrFail({
-        where: {
-          id: row.id,
-        },
-        relations: {
-          genres: true,
-        },
-      });
-    });
+        return anime.findOneOrFail({
+          where: {
+            id: row.id,
+          },
+          relations: {
+            genres: true,
+          },
+        });
+      },
+    );
   }
 
   update(
@@ -71,74 +85,88 @@ export class AnimeWritesService {
     dto: UpdateAnimeDto,
     actorId: string,
   ) {
-    return this.db.transaction(async (manager) => {
-      const row = await this.lockAnime(manager, id);
+    return this.db.transaction(
+      async (manager) => {
+        const row =
+          await this.lockAnime(
+            manager,
+            id,
+          );
 
-      const {
-        genreIds,
-        posterUrl,
-        ...fields
-      } = dto;
-
-      Object.assign(row, fields);
-
-      if (posterUrl !== undefined) {
-        row.posterUrl = this.poster(posterUrl);
-      }
-
-      const anime = manager.getRepository(Anime);
-
-      await anime.save(row);
-
-      if (genreIds !== undefined) {
-        await this.replaceGenres(
-          manager,
-          id,
+        const {
           genreIds,
-        );
-      }
+          posterUrl,
+          ...fields
+        } = dto;
 
-      await recordAudit(
-        manager,
-        actorId,
-        'update',
-        'anime',
-        id,
-        {
-          isPublished: row.isPublished,
-        },
-      );
+        Object.assign(row, fields);
 
-      return anime.findOneOrFail({
-        where: {
+        if (posterUrl !== undefined) {
+          row.posterUrl =
+            this.poster(posterUrl);
+        }
+
+        const anime =
+          manager.getRepository(Anime);
+
+        await anime.save(row);
+
+        if (genreIds !== undefined) {
+          await this.replaceGenres(
+            manager,
+            id,
+            genreIds,
+          );
+        }
+
+        await recordAudit(
+          manager,
+          actorId,
+          'update',
+          'anime',
           id,
-        },
-        relations: {
-          genres: true,
-        },
-      });
-    });
+          {
+            isPublished:
+              row.isPublished,
+          },
+        );
+
+        return anime.findOneOrFail({
+          where: {
+            id,
+          },
+          relations: {
+            genres: true,
+          },
+        });
+      },
+    );
   }
 
   async remove(
     id: string,
     actorId: string,
   ) {
-    await this.db.transaction(async (manager) => {
-      await this.lockAnime(manager, id);
+    await this.db.transaction(
+      async (manager) => {
+        await this.lockAnime(
+          manager,
+          id,
+        );
 
-      await manager
-        .getRepository(Anime)
-        .delete(id);
+        await manager
+          .getRepository(Anime)
+          .delete(id);
 
-      await recordAudit(
-        manager,
-        actorId,
-        'delete',
-        'anime',
-        id,
-      );
-    });
+        await recordAudit(
+          manager,
+          actorId,
+          'delete',
+          'anime',
+          id,
+        );
+      },
+    );
   }
 
   private poster(
@@ -151,10 +179,10 @@ export class AnimeWritesService {
       return null;
     }
 
-    const normalized = value.trim();
+    const normalized =
+      value.trim();
 
-    // Allow local frontend paths
-    // Example: /posters/your-lie-in-april.jpg
+    // Local poster path
     if (
       normalized.startsWith('/') &&
       !normalized.startsWith('//')
@@ -162,8 +190,10 @@ export class AnimeWritesService {
       return normalized;
     }
 
-    // Allow valid HTTPS URLs
-    const url = httpsUrl(normalized);
+    // HTTPS poster URL
+    const url = httpsUrl(
+      normalized,
+    );
 
     if (!url) {
       throw new BadRequestException(
@@ -190,7 +220,9 @@ export class AnimeWritesService {
 
     const add = next
       .map((id) => id.toLowerCase())
-      .filter((id) => !existing.includes(id));
+      .filter(
+        (id) => !existing.includes(id),
+      );
 
     const remove = existing.filter(
       (id) =>
