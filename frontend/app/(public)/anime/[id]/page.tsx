@@ -15,10 +15,10 @@ export default async function AnimePage({ params }: { params: Promise<{ id: stri
   const ordered = [...seasons.data].sort((a, b) => a.seasonNumber - b.seasonNumber);
   const hierarchy = await Promise.all(ordered.map(async season => ({
     season,
-    episodes: (await serverApi<Page<Episode> | Episode[]>('/seasons/' + season.id + '/episodes?limit=100').then(page<Episode>)).data
+    episodes: (await serverApi<Page<Episode> | Episode[]>('/seasons/' + season.id + '/episodes?limit=50').then(page<Episode>)).data
       .sort((a, b) => a.episodeNumber - b.episodeNumber),
   })));
-  const watchlist = user ? await serverApi<Page<WatchlistItem> | WatchlistItem[]>('/me/watchlist?limit=100').then(page<WatchlistItem>) : null;
+  const watchlist = user ? await serverApi<Page<WatchlistItem> | WatchlistItem[]>('/me/watchlist?limit=50').then(page<WatchlistItem>) : null;
   const saved = watchlist?.data.some(item => item.animeId === id) ?? false;
   const firstEpisode = hierarchy.find(section => section.episodes.length)?.episodes[0];
   return (
