@@ -4,39 +4,83 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
-    public details?: unknown
+    public details?: unknown,
   ) {
     super(message);
+    this.name = 'ApiError';
   }
+}
+
+function getErrorMessage(
+  body: unknown,
+  fallback: string,
+): string {
+  if (typeof body === 'string' && body.trim()) {
+    return body;
+  }
+
+  if (
+    body &&
+    typeof body === 'object' &&
+    'message' in body
+  ) {
+    const message = (body as { message?: unknown })
+      .message;
+
+    if (Array.isArray(message)) {
+      return message.join(', ');
+    }
+
+    if (typeof message === 'string') {
+      return message;
+    }
+  }
+
+  return fallback;
 }
 
 export async function clientApi<T>(
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
 ): Promise<T> {
   const response = await fetch(
-    `/api/backend${path.startsWith('/') ? path : `/${path}`}`,
+    `/api/backend${
+      path.startsWith('/') ? path : `/${path}`
+    }`,
     {
       ...init,
       headers: {
         ...(init.body instanceof FormData
           ? {}
           : {
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
             }),
-        ...(init.headers || {})
+        ...(init.headers || {}),
       },
-      credentials: 'include'
-    }
+      credentials: 'include',
+    },
   );
 
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
+  const rawBody = await response.text();
 
+  let body: unknown = {};
+
+  if (rawBody.trim()) {
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      body = rawBody;
+    }
+  }
+
+  if (!response.ok) {
     throw new ApiError(
       response.status,
-      body.message || 'The request could not be completed',
-      body
+      getErrorMessage(
+        body,
+        `API request failed with status ${response.status}`,
+      ),
+      body,
     );
   }
 
@@ -44,25 +88,37 @@ export async function clientApi<T>(
     return undefined as T;
   }
 
-  return response.json() as Promise<T>;
+  if (!rawBody.trim()) {
+    return undefined as T;
+  }
+
+  return body as T;
 }
 
 export const qs = (
-  values: Record<string, string | number | boolean | undefined>
+  values: Record<
+    string,
+    string | number | boolean | undefined
+  >,
 ) => {
   const search = new URLSearchParams();
 
-  Object.entries(values).forEach(([key, value]) => {
-    if (value !== undefined && value !== '') {
-      search.set(key, String(value));
-    }
-  });
+  Object.entries(values).forEach(
+    ([key, value]) => {
+      if (
+        value !== undefined &&
+        value !== ''
+      ) {
+        search.set(key, String(value));
+      }
+    },
+  );
 
   return search.toString();
 };
 
 export function pageFrom<T>(
-  value: Page<T> | T[]
+  value: Page<T> | T[],
 ): Page<T> {
   if (Array.isArray(value)) {
     return {
@@ -71,8 +127,8 @@ export function pageFrom<T>(
         page: 1,
         limit: value.length || 10,
         total: value.length,
-        totalPages: 1
-      }
+        totalPages: 1,
+      },
     };
   }
 

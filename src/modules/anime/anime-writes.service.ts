@@ -1,11 +1,21 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+
 import { recordAudit } from '../../common/audit';
 import { httpsUrl } from '../../common/inputs';
+
 import { Anime } from './entities/anime.entity';
 import { Genre } from '../genre/entities/genre.entity';
-import { CreateAnimeDto, UpdateAnimeDto } from './dto/anime.dto';
+
+import {
+  CreateAnimeDto,
+  UpdateAnimeDto,
+} from './dto/anime.dto';
 
 @Injectable()
 export class AnimeWritesService {
@@ -13,7 +23,12 @@ export class AnimeWritesService {
 
   create(dto: CreateAnimeDto, actorId: string) {
     return this.db.transaction(async (manager) => {
-      const { genreIds = [], posterUrl, ...fields } = dto;
+      const {
+        genreIds = [],
+        posterUrl,
+        ...fields
+      } = dto;
+
       const anime = manager.getRepository(Anime);
 
       const row = await anime.save(
@@ -23,8 +38,11 @@ export class AnimeWritesService {
         }),
       );
 
-      // Foreign keys are checked here, after insertion of the anime row.
-      await this.replaceGenres(manager, row.id, genreIds);
+      await this.replaceGenres(
+        manager,
+        row.id,
+        genreIds,
+      );
 
       await recordAudit(
         manager,
@@ -32,20 +50,35 @@ export class AnimeWritesService {
         'create',
         'anime',
         row.id,
-        { isPublished: row.isPublished },
+        {
+          isPublished: row.isPublished,
+        },
       );
 
       return anime.findOneOrFail({
-        where: { id: row.id },
-        relations: { genres: true },
+        where: {
+          id: row.id,
+        },
+        relations: {
+          genres: true,
+        },
       });
     });
   }
 
-  update(id: string, dto: UpdateAnimeDto, actorId: string) {
+  update(
+    id: string,
+    dto: UpdateAnimeDto,
+    actorId: string,
+  ) {
     return this.db.transaction(async (manager) => {
       const row = await this.lockAnime(manager, id);
-      const { genreIds, posterUrl, ...fields } = dto;
+
+      const {
+        genreIds,
+        posterUrl,
+        ...fields
+      } = dto;
 
       Object.assign(row, fields);
 
@@ -54,10 +87,15 @@ export class AnimeWritesService {
       }
 
       const anime = manager.getRepository(Anime);
+
       await anime.save(row);
 
       if (genreIds !== undefined) {
-        await this.replaceGenres(manager, id, genreIds);
+        await this.replaceGenres(
+          manager,
+          id,
+          genreIds,
+        );
       }
 
       await recordAudit(
@@ -66,32 +104,70 @@ export class AnimeWritesService {
         'update',
         'anime',
         id,
-        { isPublished: row.isPublished },
+        {
+          isPublished: row.isPublished,
+        },
       );
 
       return anime.findOneOrFail({
-        where: { id },
-        relations: { genres: true },
+        where: {
+          id,
+        },
+        relations: {
+          genres: true,
+        },
       });
     });
   }
 
-  async remove(id: string, actorId: string) {
+  async remove(
+    id: string,
+    actorId: string,
+  ) {
     await this.db.transaction(async (manager) => {
       await this.lockAnime(manager, id);
-      await manager.getRepository(Anime).delete(id);
-      await recordAudit(manager, actorId, 'delete', 'anime', id);
+
+      await manager
+        .getRepository(Anime)
+        .delete(id);
+
+      await recordAudit(
+        manager,
+        actorId,
+        'delete',
+        'anime',
+        id,
+      );
     });
   }
 
-  private poster(value?: string | null) {
-    if (value == null) return null;
+  private poster(
+    value?: string | null,
+  ): string | null {
+    if (
+      value == null ||
+      value.trim() === ''
+    ) {
+      return null;
+    }
 
-    const url = httpsUrl(value);
+    const normalized = value.trim();
+
+    // Allow local frontend paths
+    // Example: /posters/your-lie-in-april.jpg
+    if (
+      normalized.startsWith('/') &&
+      !normalized.startsWith('//')
+    ) {
+      return normalized;
+    }
+
+    // Allow valid HTTPS URLs
+    const url = httpsUrl(normalized);
 
     if (!url) {
       throw new BadRequestException(
-        'posterUrl must be an HTTPS URL without credentials or a custom port',
+        'posterUrl must be a local path or a valid HTTPS URL',
       );
     }
 
@@ -108,31 +184,52 @@ export class AnimeWritesService {
       .relation(Anime, 'genres')
       .of(animeId);
 
-    const existing = (await relation.loadMany<Genre>()).map(
-      (genre) => genre.id,
-    );
+    const existing = (
+      await relation.loadMany<Genre>()
+    ).map((genre) => genre.id);
 
     const add = next
       .map((id) => id.toLowerCase())
       .filter((id) => !existing.includes(id));
 
     const remove = existing.filter(
-      (id) => !next.some((nextId) => nextId.toLowerCase() === id),
+      (id) =>
+        !next.some(
+          (nextId) =>
+            nextId.toLowerCase() === id,
+        ),
     );
 
-    if (add.length || remove.length) {
-      await relation.addAndRemove(add, remove);
+    if (
+      add.length ||
+      remove.length
+    ) {
+      await relation.addAndRemove(
+        add,
+        remove,
+      );
     }
   }
 
-  private async lockAnime(manager: EntityManager, id: string) {
-    const row = await manager.getRepository(Anime).findOne({
-      where: { id },
-      lock: { mode: 'pessimistic_write' },
-    });
+  private async lockAnime(
+    manager: EntityManager,
+    id: string,
+  ) {
+    const row = await manager
+      .getRepository(Anime)
+      .findOne({
+        where: {
+          id,
+        },
+        lock: {
+          mode: 'pessimistic_write',
+        },
+      });
 
     if (!row) {
-      throw new NotFoundException('Anime not found');
+      throw new NotFoundException(
+        'Anime not found',
+      );
     }
 
     return row;

@@ -1,11 +1,15 @@
-
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  PartialType,
+} from '@nestjs/swagger';
 
 import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsInt,
   IsOptional,
@@ -23,38 +27,59 @@ import { AnimeStatus } from '../../../common/domain';
 import { NormalizeKey, Trim } from '../../../common/inputs';
 
 export class CreateAnimeDto {
-  @ApiProperty({ example: 'star-harbor' })
+  @ApiProperty({ example: 'your-lie-in-april' })
   @NormalizeKey()
   @IsString()
   @Length(2, 140)
   @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
   slug!: string;
 
-  @ApiProperty({ example: 'Star Harbor' })
+  @ApiProperty({ example: 'Your Lie in April' })
   @Trim()
   @IsString()
   @Length(1, 160)
   title!: string;
 
   @ApiProperty({
-    example: 'A short series about a crew charting a distant star system.',
+    example: 'A story about music, friendship, and love.',
   })
   @Trim()
   @IsString()
   @Length(1, 5000)
   synopsis!: string;
 
-  @ApiProperty({ example: 2026, minimum: 1900, maximum: 2100 })
+  @ApiProperty({
+    example: 2014,
+    minimum: 1900,
+    maximum: 2100,
+  })
   @IsInt()
   @Min(1900)
   @Max(2100)
   releaseYear!: number;
 
-  @ApiProperty({ enum: AnimeStatus, example: AnimeStatus.COMPLETED })
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2014-10-10',
+  })
+  @IsOptional()
+  @IsDateString()
+  releaseDate?: string | null;
+
+  @ApiProperty({
+    enum: AnimeStatus,
+    example: AnimeStatus.COMPLETED,
+  })
   @IsEnum(AnimeStatus)
   status!: AnimeStatus;
 
-  @ApiPropertyOptional({ type: String, nullable: true, example: 'PG' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'PG',
+  })
   @Trim()
   @IsOptional()
   @IsString()
@@ -64,11 +89,14 @@ export class CreateAnimeDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    example: 'https://media.example.test/poster.jpg',
+    example: '/posters/your-lie-in-april.jpg',
   })
   @Trim()
   @IsOptional()
   @IsString()
+  @Matches(/^\/(?!\/)[^\s]+$/, {
+    message: 'posterUrl must start with / and be a local path',
+  })
   @MaxLength(2048)
   posterUrl?: string | null;
 
@@ -84,7 +112,7 @@ export class CreateAnimeDto {
 
   @ApiPropertyOptional({
     type: [String],
-    description: 'Genre UUIDs. Supply [] to remove all genre links.',
+    description: 'Genre UUIDs.',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
@@ -96,7 +124,6 @@ export class CreateAnimeDto {
   genreIds?: string[];
 }
 
-export class UpdateAnimeDto extends PartialType(
-  CreateAnimeDto,
-  { skipNullProperties: false },
-) {}
+export class UpdateAnimeDto extends PartialType(CreateAnimeDto, {
+  skipNullProperties: false,
+}) {}
